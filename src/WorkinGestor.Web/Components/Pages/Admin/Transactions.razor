@@ -1,0 +1,165 @@
+@page "/admin/transactions"
+@inject ITransactionAdminService TxService
+
+<PageTitle>Transações · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <MudText Typo="Typo.h4" Class="mb-2">Transações</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
+            Conciliação financeira: pagamentos, escrow, repasses e reembolsos.
+        </MudText>
+
+        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6" md="3">
+                    <MudSelect T="string?" Label="Tipo" Value="@_filter.Tipo"
+                               ValueChanged="@(v => _filter.Tipo = v)"
+                               Variant="Variant.Outlined" Dense="true" Clearable="true">
+                        <MudSelectItem T="string?" Value="@null">Todos</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("PAGAMENTO")">Pagamento</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("LIBERACAO")">Liberação</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("REEMBOLSO")">Reembolso</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("REPASSE")">Repasse</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudSelect T="string?" Label="Status" Value="@_filter.Status"
+                               ValueChanged="@(v => _filter.Status = v)"
+                               Variant="Variant.Outlined" Dense="true" Clearable="true">
+                        <MudSelectItem T="string?" Value="@null">Todos</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("RETIDO")">Retido</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("LIBERADO")">Liberado</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("REEMBOLSADO")">Reembolsado</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("FALHA")">Falha</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="12" md="6" Class="d-flex justify-end">
+                    <MudButton StartIcon="@Icons.Material.Filled.Refresh" Color="Color.Primary"
+                               Variant="Variant.Filled" OnClick="@ReloadAsync" Disabled="@_loading">
+                        Aplicar filtros
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">Erro: @_error</MudAlert>
+        }
+        else
+        {
+            <MudPaper Elevation="2">
+                <MudTable Items="@_items" Dense="true" Hover="true"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary"
+                          Context="row">
+                    <HeaderContent>
+                        <MudTh>ID</MudTh>
+                        <MudTh>Tipo</MudTh>
+                        <MudTh>Gateway</MudTh>
+                        <MudTh Style="text-align:right;">Valor</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh>Criado em</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="ID"><span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.Id)</span></MudTd>
+                        <MudTd DataLabel="Tipo">
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@row.Tipo</MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Gateway">@(row.Gateway ?? "—")</MudTd>
+                        <MudTd DataLabel="Valor" Style="text-align:right;">
+                            @(row.ValorTotal?.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) ?? "—")
+                        </MudTd>
+                        <MudTd DataLabel="Status">
+                            <MudChip T="string" Size="Size.Small" Color="@StatusColor(row.Status)" Variant="Variant.Filled">
+                                @row.Status
+                            </MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Criado em">@(row.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")</MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText>Nenhuma transação encontrada.</MudText>
+                    </NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+
+            <div class="d-flex justify-space-between align-center mt-4">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Página @(_pageIndex + 1) — @_items.Count resultado(s)
+                </MudText>
+                <div>
+                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
+                               OnClick="@PreviousAsync" Disabled="@(_loading || _pageIndex == 0)">
+                        Anterior
+                    </MudButton>
+                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
+                               OnClick="@NextAsync" Disabled="@(_loading || !_hasMore)">
+                        Próxima
+                    </MudButton>
+                </div>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private readonly TransactionListFilter _filter = new() { Limit = 20 };
+    private List<TransactionListItem> _items = new();
+    private bool _loading, _hasMore;
+    private string? _error;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: true);
+
+    private async Task LoadAsync(bool reset)
+    {
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await TxService.ListAsync(_filter);
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+        }
+        catch (Exception ex) { _error = ex.Message; _items = new(); }
+        finally { _loading = false; }
+    }
+
+    private Task ReloadAsync() => LoadAsync(reset: true);
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private static Color StatusColor(string s) => s switch
+    {
+        "RETIDO" => Color.Warning,
+        "LIBERADO" => Color.Success,
+        "REEMBOLSADO" => Color.Info,
+        "FALHA" => Color.Error,
+        _ => Color.Default,
+    };
+
+    private static string TruncateId(string? id) =>
+        string.IsNullOrEmpty(id) ? "—" : (id.Length > 8 ? id[..8] + "…" : id);
+}

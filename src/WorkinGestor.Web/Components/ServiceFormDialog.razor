@@ -1,0 +1,81 @@
+@namespace WorkinGestor.Web.Components
+
+<MudDialog>
+    <DialogContent>
+        <MudTextField @bind-Value="_titulo" Label="Título" Variant="Variant.Outlined"
+                      MaxLength="100" Immediate="true" Required="true"
+                      Error="@(_attempted && string.IsNullOrWhiteSpace(_titulo))"
+                      ErrorText="Informe o título." Class="mb-3" />
+
+        <MudTextField @bind-Value="_descricao" Label="Descrição"
+                      Variant="Variant.Outlined" Lines="3"
+                      MaxLength="500" Immediate="true" Required="true"
+                      Error="@(_attempted && string.IsNullOrWhiteSpace(_descricao))"
+                      ErrorText="Informe a descrição." Class="mb-3" />
+
+        <MudNumericField @bind-Value="_precoBase" Label="Preço base (R$)"
+                         Variant="Variant.Outlined"
+                         Min="0" Max="100000"
+                         Format="F2"
+                         Required="true"
+                         Error="@(_attempted && _precoBase <= 0)"
+                         ErrorText="Preço deve ser maior que zero."
+                         Class="mb-3" />
+
+        <MudSelect T="string" @bind-Value="_categoriaId"
+                   Label="Categoria" Variant="Variant.Outlined"
+                   Required="true"
+                   Error="@(_attempted && string.IsNullOrEmpty(_categoriaId))"
+                   ErrorText="Escolha uma categoria.">
+            @foreach (var cat in Categories)
+            {
+                <MudSelectItem T="string" Value="@cat.Id">@cat.Nome</MudSelectItem>
+            }
+        </MudSelect>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Confirm">
+            @(Initial is null ? "Criar" : "Salvar")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public IReadOnlyList<CategoryItem> Categories { get; set; } = Array.Empty<CategoryItem>();
+    [Parameter] public ServiceItem? Initial { get; set; }
+
+    public record Result(string Titulo, string Descricao, decimal PrecoBase, string CategoriaId);
+
+    private string _titulo = string.Empty;
+    private string _descricao = string.Empty;
+    private decimal _precoBase;
+    private string _categoriaId = string.Empty;
+    private bool _attempted;
+
+    protected override void OnInitialized()
+    {
+        if (Initial is not null)
+        {
+            _titulo = Initial.Titulo;
+            _descricao = Initial.Descricao;
+            _precoBase = Initial.PrecoBase ?? 0;
+            _categoriaId = Initial.CategoriaId;
+        }
+    }
+
+    private void Confirm()
+    {
+        _attempted = true;
+        if (string.IsNullOrWhiteSpace(_titulo) ||
+            string.IsNullOrWhiteSpace(_descricao) ||
+            _precoBase <= 0 ||
+            string.IsNullOrEmpty(_categoriaId)) return;
+
+        MudDialog.Close(DialogResult.Ok(new Result(_titulo.Trim(), _descricao.Trim(), _precoBase, _categoriaId)));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

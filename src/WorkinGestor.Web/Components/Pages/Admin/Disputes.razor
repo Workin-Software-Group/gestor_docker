@@ -1,0 +1,184 @@
+@page "/admin/disputes"
+@inject IDisputeService DisputeService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Disputas · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <MudText Typo="Typo.h4" Class="mb-2">Disputas</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
+            Mediação de conflitos entre clientes e prestadores em ordens de serviço.
+        </MudText>
+
+        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6" md="4">
+                    <MudSelect T="string?" Label="Status" Value="@_filter.Status"
+                               ValueChanged="@(v => _filter.Status = v)"
+                               Variant="Variant.Outlined" Dense="true" Clearable="true">
+                        <MudSelectItem T="string?" Value="@null">Todas</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("ABERTA")">Abertas</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("EM_ANALISE")">Em análise</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("FINALIZADA")">Finalizadas</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="4" Class="d-flex justify-end">
+                    <MudButton StartIcon="@Icons.Material.Filled.Refresh" Color="Color.Primary"
+                               Variant="Variant.Filled" OnClick="@ReloadAsync" Disabled="@_loading">
+                        Aplicar filtros
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">Erro: @_error</MudAlert>
+        }
+        else
+        {
+            <MudPaper Elevation="2">
+                <MudTable Items="@_items" Dense="true" Hover="true"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary"
+                          Context="row">
+                    <HeaderContent>
+                        <MudTh>ID</MudTh>
+                        <MudTh>Ordem de Serviço</MudTh>
+                        <MudTh>Motivo</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh>Criada em</MudTh>
+                        <MudTh Style="text-align:right;">Ações</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="ID"><span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.Id)</span></MudTd>
+                        <MudTd DataLabel="OS"><span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.OrdemServicoId)</span></MudTd>
+                        <MudTd DataLabel="Motivo" Style="max-width: 400px;">
+                            <MudTooltip Text="@row.Motivo">
+                                <span style="display:inline-block; max-width: 400px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                    @row.Motivo
+                                </span>
+                            </MudTooltip>
+                        </MudTd>
+                        <MudTd DataLabel="Status">
+                            <MudChip T="string" Size="Size.Small" Color="@StatusColor(row.Status)" Variant="Variant.Filled">
+                                @row.Status
+                            </MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Criada em">@(row.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")</MudTd>
+                        <MudTd DataLabel="Ações" Style="text-align:right;">
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                       StartIcon="@Icons.Material.Filled.Gavel"
+                                       OnClick="@(() => ResolveAsync(row))"
+                                       Disabled="@(row.Status == "FINALIZADA")">
+                                @(row.Status == "FINALIZADA" ? "Resolvida" : "Resolver")
+                            </MudButton>
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText>Nenhuma disputa encontrada.</MudText>
+                    </NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+
+            <div class="d-flex justify-space-between align-center mt-4">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Página @(_pageIndex + 1) — @_items.Count resultado(s)
+                </MudText>
+                <div>
+                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
+                               OnClick="@PreviousAsync" Disabled="@(_loading || _pageIndex == 0)">
+                        Anterior
+                    </MudButton>
+                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
+                               OnClick="@NextAsync" Disabled="@(_loading || !_hasMore)">
+                        Próxima
+                    </MudButton>
+                </div>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private readonly DisputeListFilter _filter = new() { Limit = 20 };
+    private List<DisputeListItem> _items = new();
+    private bool _loading, _hasMore;
+    private string? _error;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: true);
+
+    private async Task LoadAsync(bool reset)
+    {
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await DisputeService.ListAsync(_filter);
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+        }
+        catch (Exception ex) { _error = ex.Message; _items = new(); }
+        finally { _loading = false; }
+    }
+
+    private Task ReloadAsync() => LoadAsync(reset: true);
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task ResolveAsync(DisputeListItem item)
+    {
+        var parameters = new DialogParameters { ["Motivo"] = item.Motivo };
+        var dialog = await DialogService.ShowAsync<ResolveDisputeDialog>(
+            "Resolver disputa",
+            parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not ResolveDisputeDialog.Result data) return;
+
+        try
+        {
+            await DisputeService.ResolveAsync(item.Id, data.Resolucao, data.PercentualCliente, data.Observacao);
+            item.Status = "FINALIZADA";
+            Snackbar.Add("Disputa resolvida.", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+    }
+
+    private static Color StatusColor(string s) => s switch
+    {
+        "ABERTA" => Color.Error,
+        "EM_ANALISE" => Color.Warning,
+        "FINALIZADA" => Color.Success,
+        _ => Color.Default,
+    };
+
+    private static string TruncateId(string? id) =>
+        string.IsNullOrEmpty(id) ? "—" : (id.Length > 8 ? id[..8] + "…" : id);
+}

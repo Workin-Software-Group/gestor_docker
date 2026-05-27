@@ -1,0 +1,134 @@
+@page "/admin/withdrawals"
+@inject IWithdrawalService WithdrawalService
+
+<PageTitle>Saques · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <MudText Typo="Typo.h4" Class="mb-2">Saques Pendentes</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-4">
+            Solicitações de saque dos prestadores aguardando processamento.
+        </MudText>
+
+        <MudAlert Severity="Severity.Info" Class="mb-4" Dense="true">
+            <strong>Visualização somente.</strong> A API atual ainda não expõe endpoint admin
+            para processar saques (marcar como concluído/falha). Quando o backend adicionar
+            <code>POST /admin/withdrawals/{id}/process</code>, habilitamos as ações aqui.
+        </MudAlert>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">Erro: @_error</MudAlert>
+        }
+        else
+        {
+            <MudPaper Elevation="2">
+                <MudTable Items="@_items" Dense="true" Hover="true"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary"
+                          Context="row">
+                    <HeaderContent>
+                        <MudTh>ID</MudTh>
+                        <MudTh>Usuário</MudTh>
+                        <MudTh Style="text-align:right;">Valor</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh>Conta bancária</MudTh>
+                        <MudTh>Solicitado em</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="ID"><span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.Id)</span></MudTd>
+                        <MudTd DataLabel="Usuário"><span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.UsuarioId)</span></MudTd>
+                        <MudTd DataLabel="Valor" Style="text-align:right;">
+                            <strong>@(row.Valor?.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) ?? "—")</strong>
+                        </MudTd>
+                        <MudTd DataLabel="Status">
+                            <MudChip T="string" Size="Size.Small" Color="@StatusColor(row.Status)" Variant="Variant.Filled">
+                                @row.Status
+                            </MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Conta"><span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.ContaBancariaId)</span></MudTd>
+                        <MudTd DataLabel="Solicitado em">@(row.SolicitadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")</MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText>Nenhum saque pendente. 🎉</MudText>
+                    </NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+
+            <div class="d-flex justify-space-between align-center mt-4">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Página @(_pageIndex + 1) — @_items.Count resultado(s)
+                </MudText>
+                <div>
+                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
+                               OnClick="@PreviousAsync" Disabled="@(_loading || _pageIndex == 0)">
+                        Anterior
+                    </MudButton>
+                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
+                               OnClick="@NextAsync" Disabled="@(_loading || !_hasMore)">
+                        Próxima
+                    </MudButton>
+                </div>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private readonly WithdrawalListFilter _filter = new() { Limit = 20 };
+    private List<WithdrawalListItem> _items = new();
+    private bool _loading, _hasMore;
+    private string? _error;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: true);
+
+    private async Task LoadAsync(bool reset)
+    {
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await WithdrawalService.ListPendingAsync(_filter);
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+        }
+        catch (Exception ex) { _error = ex.Message; _items = new(); }
+        finally { _loading = false; }
+    }
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private static Color StatusColor(string s) => s switch
+    {
+        "SOLICITADO" => Color.Warning,
+        "EM_PROCESSAMENTO" => Color.Info,
+        "CONCLUIDO" => Color.Success,
+        "FALHA" => Color.Error,
+        _ => Color.Default,
+    };
+
+    private static string TruncateId(string? id) =>
+        string.IsNullOrEmpty(id) ? "—" : (id.Length > 8 ? id[..8] + "…" : id);
+}

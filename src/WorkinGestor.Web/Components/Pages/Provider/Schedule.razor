@@ -1,0 +1,233 @@
+@page "/prestador/agenda"
+@inject IScheduleService ScheduleService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Agenda · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Prestador">
+    <Authorized>
+        <MudText Typo="Typo.h4" Class="mb-2">Agenda</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
+            Defina sua disponibilidade semanal e adicione bloqueios pontuais (folgas, viagens etc.).
+        </MudText>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+        }
+
+        <MudGrid Spacing="3">
+            <!-- Disponibilidade semanal -->
+            <MudItem xs="12" md="7">
+                <MudPaper Elevation="2" Class="pa-4">
+                    <div class="d-flex justify-space-between align-center mb-3">
+                        <MudText Typo="Typo.h6">Disponibilidade semanal</MudText>
+                        <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Filled"
+                                   StartIcon="@Icons.Material.Filled.Save"
+                                   OnClick="@SaveAvailabilityAsync" Disabled="@_savingSlots">
+                            Salvar
+                        </MudButton>
+                    </div>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2 d-block">
+                        Salvar substitui TODOS os slots da semana — não esqueça nenhum dia.
+                    </MudText>
+
+                    @for (int d = 0; d < 7; d++)
+                    {
+                        var dia = d; // captura
+                        var slot = _slots.FirstOrDefault(s => s.DiaSemana == dia);
+                        var active = slot is not null;
+
+                        <div class="d-flex align-center mb-2" style="gap:8px;">
+                            <div style="width: 110px;">
+                                <MudCheckBox T="bool" Value="@active"
+                                             ValueChanged="@(v => ToggleDay(dia, v))"
+                                             Label="@DayName(dia)" Color="Color.Primary" />
+                            </div>
+                            @if (active && slot is not null)
+                            {
+                                <MudTextField Value="@slot.HoraInicio"
+                                              ValueChanged="@((string v) => slot.HoraInicio = v)"
+                                              T="string"
+                                              Placeholder="08:00"
+                                              Variant="Variant.Outlined" Margin="Margin.Dense"
+                                              Style="width: 100px;" />
+                                <MudText>até</MudText>
+                                <MudTextField Value="@slot.HoraFim"
+                                              ValueChanged="@((string v) => slot.HoraFim = v)"
+                                              T="string"
+                                              Placeholder="18:00"
+                                              Variant="Variant.Outlined" Margin="Margin.Dense"
+                                              Style="width: 100px;" />
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary">Não trabalha</MudText>
+                            }
+                        </div>
+                    }
+                </MudPaper>
+            </MudItem>
+
+            <!-- Bloqueios -->
+            <MudItem xs="12" md="5">
+                <MudPaper Elevation="2" Class="pa-4">
+                    <div class="d-flex justify-space-between align-center mb-3">
+                        <MudText Typo="Typo.h6">Bloqueios</MudText>
+                        <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Filled"
+                                   StartIcon="@Icons.Material.Filled.Add"
+                                   OnClick="@OpenAddBlockAsync">
+                            Novo
+                        </MudButton>
+                    </div>
+
+                    @if (_blocks.Count == 0 && !_loading)
+                    {
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">Nenhum bloqueio cadastrado.</MudText>
+                    }
+                    else
+                    {
+                        @foreach (var b in _blocks)
+                        {
+                            <MudPaper Outlined="true" Class="pa-2 mb-2" Style="background:#fafafa;">
+                                <div class="d-flex justify-space-between align-center">
+                                    <div>
+                                        <MudText Typo="Typo.body2">
+                                            <strong>@b.Inicio.ToString("dd/MM HH:mm")</strong>
+                                            até
+                                            <strong>@b.Fim.ToString("dd/MM HH:mm")</strong>
+                                        </MudText>
+                                        @if (!string.IsNullOrEmpty(b.Motivo))
+                                        {
+                                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@b.Motivo</MudText>
+                                        }
+                                    </div>
+                                    <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Delete"
+                                                   Color="Color.Error"
+                                                   OnClick="@(() => DeleteBlockAsync(b))" />
+                                </div>
+                            </MudPaper>
+                        }
+                    }
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a prestadores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private List<AvailabilitySlot> _slots = new();
+    private List<ScheduleBlock> _blocks = new();
+    private bool _loading;
+    private bool _savingSlots;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try
+        {
+            var availTask = ScheduleService.GetMyAvailabilityAsync();
+            var blocksTask = ScheduleService.ListBlocksAsync();
+            await Task.WhenAll(availTask, blocksTask);
+            _slots = availTask.Result.ToList();
+            _blocks = blocksTask.Result.OrderBy(b => b.Inicio).ToList();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private static string DayName(int dia) => dia switch
+    {
+        0 => "Domingo",
+        1 => "Segunda",
+        2 => "Terça",
+        3 => "Quarta",
+        4 => "Quinta",
+        5 => "Sexta",
+        6 => "Sábado",
+        _ => $"Dia {dia}",
+    };
+
+    private void ToggleDay(int dia, bool active)
+    {
+        if (active && !_slots.Any(s => s.DiaSemana == dia))
+        {
+            _slots.Add(new AvailabilitySlot { DiaSemana = dia, HoraInicio = "08:00", HoraFim = "18:00" });
+        }
+        else if (!active)
+        {
+            _slots.RemoveAll(s => s.DiaSemana == dia);
+        }
+    }
+
+    private async Task SaveAvailabilityAsync()
+    {
+        _savingSlots = true;
+        try
+        {
+            // Valida formato HH:mm antes de enviar
+            foreach (var s in _slots)
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(s.HoraInicio, @"^\d{2}:\d{2}$") ||
+                    !System.Text.RegularExpressions.Regex.IsMatch(s.HoraFim, @"^\d{2}:\d{2}$"))
+                {
+                    Snackbar.Add($"Horário inválido em {DayName(s.DiaSemana)} (use HH:mm).", Severity.Error);
+                    return;
+                }
+            }
+
+            var saved = await ScheduleService.ReplaceAvailabilityAsync(_slots);
+            _slots = saved.ToList();
+            Snackbar.Add("Disponibilidade salva.", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+        finally { _savingSlots = false; }
+    }
+
+    private async Task OpenAddBlockAsync()
+    {
+        var dialog = await DialogService.ShowAsync<AddBlockDialog>("Novo bloqueio",
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not AddBlockDialog.Result data) return;
+
+        try
+        {
+            var created = await ScheduleService.AddBlockAsync(data.Inicio, data.Fim, data.Motivo);
+            _blocks.Add(created);
+            _blocks = _blocks.OrderBy(b => b.Inicio).ToList();
+            Snackbar.Add("Bloqueio adicionado.", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+    }
+
+    private async Task DeleteBlockAsync(ScheduleBlock b)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = $"Remover bloqueio de {b.Inicio:dd/MM HH:mm} até {b.Fim:dd/MM HH:mm}?",
+            ["ButtonText"] = "Remover",
+            ["Color"] = Color.Error,
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled) return;
+
+        try
+        {
+            await ScheduleService.DeleteBlockAsync(b.Id);
+            _blocks.Remove(b);
+            Snackbar.Add("Bloqueio removido.", Severity.Info);
+        }
+        catch (Exception ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+    }
+}

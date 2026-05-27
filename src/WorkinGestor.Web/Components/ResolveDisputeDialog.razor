@@ -1,0 +1,84 @@
+@namespace WorkinGestor.Web.Components
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-3">
+            <strong>Motivo informado:</strong>
+        </MudText>
+        <MudPaper Outlined="true" Class="pa-3 mb-4" Style="background:#fafafa;">
+            <MudText Typo="Typo.body2">@Motivo</MudText>
+        </MudPaper>
+
+        <MudText Typo="Typo.subtitle2" Class="mb-2">Como resolver?</MudText>
+        <MudRadioGroup T="string" @bind-Value="_resolucao" Class="mb-3">
+            <MudRadio T="string" Value="@DisputeResolucao.FavorCliente" Color="Color.Info">
+                A favor do cliente (reembolso integral)
+            </MudRadio>
+            <MudRadio T="string" Value="@DisputeResolucao.FavorPrestador" Color="Color.Secondary">
+                A favor do prestador (pagamento integral)
+            </MudRadio>
+            <MudRadio T="string" Value="@DisputeResolucao.Dividido" Color="Color.Warning">
+                Dividir entre cliente e prestador
+            </MudRadio>
+        </MudRadioGroup>
+
+        @if (_resolucao == DisputeResolucao.Dividido)
+        {
+            <MudText Typo="Typo.subtitle2" Class="mb-2">
+                Percentual para o cliente: <strong>@_percentual.ToString("0")%</strong>
+                (prestador fica com @((100 - _percentual).ToString("0"))%)
+            </MudText>
+            <MudSlider T="decimal" @bind-Value="_percentual" Min="0" Max="100" Step="5"
+                       Color="Color.Warning" Class="mb-4" />
+        }
+
+        <MudTextField @bind-Value="_observacao"
+                      Label="Observação (opcional)"
+                      Variant="Variant.Outlined"
+                      Lines="2"
+                      MaxLength="500"
+                      Class="mt-2" />
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Confirm"
+                   Disabled="@string.IsNullOrEmpty(_resolucao)">
+            Confirmar resolução
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string Motivo { get; set; } = string.Empty;
+
+    private string _resolucao = string.Empty;
+    private decimal _percentual = 50;
+    private string _observacao = string.Empty;
+    private string? _error;
+
+    public record Result(string Resolucao, decimal? PercentualCliente, string? Observacao);
+
+    private void Confirm()
+    {
+        _error = null;
+        if (string.IsNullOrEmpty(_resolucao))
+        {
+            _error = "Escolha uma das opções de resolução.";
+            return;
+        }
+
+        decimal? pct = _resolucao == DisputeResolucao.Dividido ? _percentual : null;
+        string? obs = string.IsNullOrWhiteSpace(_observacao) ? null : _observacao.Trim();
+
+        MudDialog.Close(DialogResult.Ok(new Result(_resolucao, pct, obs)));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

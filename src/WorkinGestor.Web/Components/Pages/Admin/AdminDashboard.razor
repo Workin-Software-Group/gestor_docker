@@ -1,0 +1,101 @@
+@namespace WorkinGestor.Web.Components.Pages.Admin
+@inject IMetricsService MetricsService
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-2">Dashboard Administrativo</MudText>
+<MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
+    Visão geral da plataforma nos últimos 30 dias.
+</MudText>
+
+@if (_loading)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error">
+        Erro ao carregar métricas: @_error
+    </MudAlert>
+}
+else if (_metrics is not null)
+{
+    <MudGrid>
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <KpiCard Title="Usuários Ativos"
+                    Value="@_metrics.UsuariosAtivos.ToString("N0")"
+                    Icon="@Icons.Material.Filled.People"
+                    Color="Color.Primary" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <KpiCard Title="OS no Mês"
+                    Value="@_metrics.OrdensUltimoMes.ToString("N0")"
+                    Icon="@Icons.Material.Filled.Assignment"
+                    Color="Color.Info" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <KpiCard Title="Volume no Mês"
+                    Value="@_metrics.VolumeFinanceiroMes.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))"
+                    Icon="@Icons.Material.Filled.AttachMoney"
+                    Color="Color.Success" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <KpiCard Title="Taxa de Conclusão"
+                    Value="@($"{_metrics.TaxaConclusao:0.00}%")"
+                    Icon="@Icons.Material.Filled.CheckCircle"
+                    Color="Color.Tertiary" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <KpiCard Title="Disputas Abertas"
+                    Value="@_metrics.DisputasAbertas.ToString("N0")"
+                    Icon="@Icons.Material.Filled.Gavel"
+                    Color="@(_metrics.DisputasAbertas > 0 ? Color.Warning : Color.Default)" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <KpiCard Title="KYC Pendentes"
+                    Value="@_metrics.KycPendentes.ToString("N0")"
+                    Icon="@Icons.Material.Filled.VerifiedUser"
+                    Color="@(_metrics.KycPendentes > 0 ? Color.Warning : Color.Default)" />
+        </MudItem>
+    </MudGrid>
+
+    <MudPaper Elevation="0" Class="pa-4 mt-6" Outlined="true">
+        <MudText Typo="Typo.h6" Class="mb-2">Próximas implementações</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">
+            Esta é a primeira versão do painel — as áreas de Usuários, KYC, Disputas, Saques, Ordens,
+            Transações e Categorias terão tabelas com paginação, filtros e ações nas próximas sprints.
+        </MudText>
+    </MudPaper>
+}
+
+@code {
+    private DashboardMetrics? _metrics;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _metrics = await MetricsService.GetDashboardAsync();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Falha de conexão: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

@@ -1,0 +1,107 @@
+@inherits LayoutComponentBase
+@inject WorkinAuthStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+
+<MudThemeProvider Theme="@_theme" IsDarkMode="false" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1" Color="Color.Primary">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start"
+                       OnClick="@ToggleDrawer" />
+        <MudText Typo="Typo.h6" Class="ml-2">Workin · Gestor</MudText>
+        <MudSpacer />
+        <AuthorizeView>
+            <Authorized>
+                <MudText Typo="Typo.body2" Class="mr-4">
+                    @context.User.Identity?.Name
+                    @if (context.User.IsInRole("Admin"))
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="ml-2">ADMIN</MudChip>
+                    }
+                </MudText>
+                <MudTooltip Text="Sair">
+                    <MudIconButton Icon="@Icons.Material.Filled.Logout" Color="Color.Inherit"
+                                   OnClick="@HandleLogout" />
+                </MudTooltip>
+            </Authorized>
+        </AuthorizeView>
+    </MudAppBar>
+
+    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1" Variant="@DrawerVariant.Mini"
+               OpenMiniOnHover="true">
+        <NavMenu />
+    </MudDrawer>
+
+    <MudMainContent Class="pa-4">
+        <MudContainer MaxWidth="MaxWidth.False">
+            @if (!_initialized)
+            {
+                <div class="d-flex justify-center align-center" style="min-height: 60vh;">
+                    <MudProgressCircular Indeterminate="true" Size="Size.Large" Color="Color.Primary" />
+                </div>
+            }
+            else
+            {
+                <AuthorizeView>
+                    <Authorized>
+                        @Body
+                    </Authorized>
+                    <NotAuthorized>
+                        <RedirectToLogin />
+                    </NotAuthorized>
+                </AuthorizeView>
+            }
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _drawerOpen = true;
+    private bool _initialized;
+
+    private readonly MudTheme _theme = new()
+    {
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#1565C0",       // azul Workin
+            Secondary = "#FF7043",     // laranja de destaque
+            AppbarBackground = "#1565C0",
+            Background = "#F5F7FA",
+            DrawerBackground = "#FFFFFF",
+            DrawerText = "rgba(0,0,0,0.7)",
+            DrawerIcon = "rgba(0,0,0,0.7)",
+        },
+        Typography = new Typography
+        {
+            Default = new DefaultTypography
+            {
+                FontFamily = new[] { "Roboto", "Helvetica", "Arial", "sans-serif" },
+            },
+        },
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_initialized)
+        {
+            // Restaura a sessão do ProtectedSessionStorage (precisa de JS interop = só após primeiro render).
+            // O TryRestoreSessionAsync internamente notifica os AuthorizeView/AuthorizeRouteView
+            // de mudança de estado, então quem está logado vê o conteúdo automaticamente.
+            await AuthStateProvider.TryRestoreSessionAsync();
+
+            _initialized = true;
+            StateHasChanged();
+        }
+    }
+
+    private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
+
+    private async Task HandleLogout()
+    {
+        await AuthStateProvider.SignOutAsync();
+        Navigation.NavigateTo("/login", forceLoad: false);
+    }
+}

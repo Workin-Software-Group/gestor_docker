@@ -1,0 +1,32 @@
+## .NET / Visual Studio
+bin/
+obj/
+out/
+*.user
+*.suo
+*.userprefs
+.vs/
+.vscode/
+*.swp
+
+## Build / publish
+publish/
+artifacts/
+TestResults/
+
+## Rider
+.idea/
+
+## OS
+.DS_Store
+Thumbs.db
+
+## Logs
+*.log
+logs/
+
+## Local config (não commitar segredos)
+appsettings.Local.json
+appsettings.Production.json
+.env
+.env.local

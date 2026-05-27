@@ -1,0 +1,162 @@
+@page "/prestador/avaliacoes"
+@inject IReviewsService ReviewsService
+@inject IProviderProfileService ProfileService
+
+<PageTitle>Avaliações · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Prestador">
+    <Authorized>
+        <MudText Typo="Typo.h4" Class="mb-2">Avaliações recebidas</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
+            Comentários e notas que os clientes deixaram após os serviços.
+        </MudText>
+
+        @if (_profile is not null)
+        {
+            <MudPaper Elevation="2" Class="pa-4 mb-4">
+                <MudGrid>
+                    <MudItem xs="12" sm="4">
+                        <MudText Typo="Typo.h2" Class="mb-0">
+                            @_profile.Avaliacao.ToString("0.0")
+                        </MudText>
+                        <MudRating SelectedValue="@((int)Math.Round((double)_profile.Avaliacao))"
+                                   ReadOnly="true" Size="Size.Small" Color="Color.Warning" />
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">
+                            Baseado em @_profile.TotalAvaliacoes avaliação(ões)
+                        </MudText>
+                    </MudItem>
+                    <MudItem xs="12" sm="8">
+                        <MudText Typo="Typo.subtitle2">Distribuição</MudText>
+                        @for (int s = 5; s >= 1; s--)
+                        {
+                            var star = s;
+                            var count = _items.Count(r => r.Nota == star);
+                            var total = Math.Max(_items.Count, 1);
+                            var pct = (double)count / total * 100;
+                            <div class="d-flex align-center mt-1" style="gap:8px;">
+                                <MudText Typo="Typo.caption" Style="width:24px;">@star ★</MudText>
+                                <MudProgressLinear Value="@pct" Color="Color.Warning"
+                                                   Class="flex-grow-1" Style="height:8px;" />
+                                <MudText Typo="Typo.caption" Style="width:32px; text-align:right;">@count</MudText>
+                            </div>
+                        }
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+        }
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+        }
+        else if (_items.Count == 0 && !_loading)
+        {
+            <MudPaper Outlined="true" Class="pa-8 text-center">
+                <MudIcon Icon="@Icons.Material.Filled.RateReview" Size="Size.Large" Class="mud-text-secondary" />
+                <MudText Class="mt-2">Você ainda não recebeu avaliações.</MudText>
+            </MudPaper>
+        }
+        else
+        {
+            @if (_loading)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" />
+            }
+
+            @foreach (var review in _items)
+            {
+                <MudPaper Elevation="2" Class="pa-4 mb-3">
+                    <div class="d-flex justify-space-between align-center mb-2">
+                        <MudRating SelectedValue="@review.Nota" ReadOnly="true" Size="Size.Small" Color="Color.Warning" />
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                            @(review.CriadoEm?.ToString("dd/MM/yyyy") ?? "—")
+                        </MudText>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(review.Comentario))
+                    {
+                        <MudText Typo="Typo.body2">@review.Comentario</MudText>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary fst-italic">
+                            (sem comentário)
+                        </MudText>
+                    }
+                </MudPaper>
+            }
+
+            <div class="d-flex justify-space-between align-center mt-4">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Página @(_pageIndex + 1) — @_items.Count avaliação(ões)
+                </MudText>
+                <div>
+                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
+                               OnClick="@PreviousAsync" Disabled="@(_loading || _pageIndex == 0)">
+                        Anterior
+                    </MudButton>
+                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
+                               OnClick="@NextAsync" Disabled="@(_loading || !_hasMore)">
+                        Próxima
+                    </MudButton>
+                </div>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a prestadores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private ProviderProfile? _profile;
+    private List<ReviewItem> _items = new();
+    private bool _loading, _hasMore;
+    private string? _error;
+    private string? _cursor;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _profile = await ProfileService.GetMyProfileAsync();
+        }
+        catch { /* não bloqueia a tela */ }
+
+        await LoadAsync(reset: true);
+    }
+
+    private async Task LoadAsync(bool reset)
+    {
+        _loading = true; _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _cursor = null; }
+        try
+        {
+            var result = await ReviewsService.ListMineAsync(20, _cursor);
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+        }
+        catch (Exception ex) { _error = ex.Message; _items = new(); }
+        finally { _loading = false; }
+    }
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_cursor);
+        _cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+}

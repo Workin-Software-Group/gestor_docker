@@ -1,0 +1,193 @@
+@page "/prestador/servicos"
+@inject IProviderServicesService Svc
+@inject ICategoryService CategoryService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Meus Serviços · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Prestador">
+    <Authorized>
+        <div class="d-flex justify-space-between align-center mb-2">
+            <div>
+                <MudText Typo="Typo.h4">Meus Serviços</MudText>
+                <MudText Typo="Typo.body1" Class="mud-text-secondary">
+                    Catálogo de serviços oferecidos a clientes da plataforma.
+                </MudText>
+            </div>
+            <MudButton Color="Color.Primary" Variant="Variant.Filled"
+                       StartIcon="@Icons.Material.Filled.Add"
+                       OnClick="@OpenCreateAsync">
+                Novo serviço
+            </MudButton>
+        </div>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="my-4">Erro: @_error</MudAlert>
+        }
+
+        <MudPaper Elevation="2" Class="mt-4">
+            <MudTable Items="@_items" Dense="true" Hover="true"
+                      Loading="@_loading" LoadingProgressColor="Color.Primary"
+                      Context="row">
+                <HeaderContent>
+                    <MudTh>Título</MudTh>
+                    <MudTh Style="text-align:right;">Preço base</MudTh>
+                    <MudTh>Status</MudTh>
+                    <MudTh>Criado em</MudTh>
+                    <MudTh Style="text-align:right;">Ações</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Título">
+                        <strong>@row.Titulo</strong>
+                        <br />
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                            @(row.Descricao.Length > 80 ? row.Descricao[..80] + "…" : row.Descricao)
+                        </MudText>
+                    </MudTd>
+                    <MudTd DataLabel="Preço" Style="text-align:right;">
+                        @(row.PrecoBase?.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) ?? "—")
+                    </MudTd>
+                    <MudTd DataLabel="Status">
+                        <MudChip T="string" Size="Size.Small"
+                                 Color="@(row.IsAtivo ? Color.Success : Color.Default)"
+                                 Variant="@(row.IsAtivo ? Variant.Filled : Variant.Outlined)">
+                            @(row.IsAtivo ? "Ativo" : "Inativo")
+                        </MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Criado em">@(row.CriadoEm?.ToString("dd/MM/yyyy") ?? "—")</MudTd>
+                    <MudTd DataLabel="Ações" Style="text-align:right;">
+                        <MudTooltip Text="Editar">
+                            <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
+                                           Color="Color.Primary"
+                                           OnClick="@(() => OpenEditAsync(row))" />
+                        </MudTooltip>
+                        <MudTooltip Text="Desativar">
+                            <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Block"
+                                           Color="Color.Error"
+                                           Disabled="@(!row.IsAtivo)"
+                                           OnClick="@(() => DeactivateAsync(row))" />
+                        </MudTooltip>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText>Você ainda não cadastrou nenhum serviço.</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        </MudPaper>
+
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mt-3">
+            Total: @_items.Count serviço(s)
+        </MudText>
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a prestadores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private List<ServiceItem> _items = new();
+    private List<CategoryItem> _categories = new();
+    private bool _loading;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.WhenAll(LoadServicesAsync(), LoadCategoriesAsync());
+    }
+
+    private async Task LoadServicesAsync()
+    {
+        _loading = true; _error = null;
+        try
+        {
+            var result = await Svc.ListMineAsync(50);
+            _items = result.Items.ToList();
+        }
+        catch (Exception ex) { _error = ex.Message; _items = new(); }
+        finally { _loading = false; }
+    }
+
+    private async Task LoadCategoriesAsync()
+    {
+        try
+        {
+            var list = await CategoryService.ListActiveAsync();
+            _categories = list.ToList();
+        }
+        catch { /* exibido junto com erro do load principal se houver */ }
+    }
+
+    private async Task OpenCreateAsync()
+    {
+        var parameters = new DialogParameters
+        {
+            ["Categories"] = _categories,
+            ["Initial"] = (ServiceItem?)null,
+        };
+        var dialog = await DialogService.ShowAsync<ServiceFormDialog>(
+            "Novo serviço", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not ServiceFormDialog.Result form) return;
+
+        try
+        {
+            var created = await Svc.CreateAsync(form.Titulo, form.Descricao, form.PrecoBase, form.CategoriaId);
+            _items.Insert(0, created);
+            Snackbar.Add("Serviço criado.", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+    }
+
+    private async Task OpenEditAsync(ServiceItem item)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Categories"] = _categories,
+            ["Initial"] = item,
+        };
+        var dialog = await DialogService.ShowAsync<ServiceFormDialog>(
+            "Editar serviço", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not ServiceFormDialog.Result form) return;
+
+        try
+        {
+            var updated = await Svc.UpdateAsync(item.Id, form.Titulo, form.Descricao, form.PrecoBase, form.CategoriaId);
+            // Atualiza in-place
+            item.Titulo = updated.Titulo;
+            item.Descricao = updated.Descricao;
+            item.PrecoBase = updated.PrecoBase;
+            item.CategoriaId = updated.CategoriaId;
+            Snackbar.Add("Serviço atualizado.", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+    }
+
+    private async Task DeactivateAsync(ServiceItem item)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = $"Confirma desativar o serviço \"{item.Titulo}\"? Ele some das buscas, mas " +
+                              "ordens já vinculadas permanecem.",
+            ["ButtonText"] = "Desativar",
+            ["Color"] = Color.Error,
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled) return;
+
+        try
+        {
+            await Svc.DeactivateAsync(item.Id);
+            item.IsAtivo = false;
+            Snackbar.Add("Serviço desativado.", Severity.Info);
+        }
+        catch (Exception ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+    }
+}

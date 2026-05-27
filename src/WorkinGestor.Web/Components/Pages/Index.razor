@@ -1,0 +1,24 @@
+@page "/"
+@using WorkinGestor.Web.Components.Pages.Admin
+@using WorkinGestor.Web.Components.Pages.Provider
+
+<PageTitle>Dashboard · Workin Gestor</PageTitle>
+
+<AuthorizeView>
+    <Authorized Context="auth">
+        @if (auth.User.IsInRole("Admin"))
+        {
+            <AdminDashboard />
+        }
+        else if (auth.User.IsInRole("Prestador"))
+        {
+            <ProviderDashboard />
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Warning">
+                Sua conta não tem permissão para acessar este painel. Apenas administradores e prestadores podem entrar.
+            </MudAlert>
+        }
+    </Authorized>
+</AuthorizeView>

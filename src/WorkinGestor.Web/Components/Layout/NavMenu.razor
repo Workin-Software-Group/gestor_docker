@@ -1,0 +1,67 @@
+@inject NavigationManager Navigation
+
+<MudNavMenu>
+    <AuthorizeView>
+        <Authorized Context="auth">
+            <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">
+                Dashboard
+            </MudNavLink>
+
+            @if (auth.User.IsInRole("Admin"))
+            {
+                <MudDivider Class="my-2" />
+                <MudText Typo="Typo.overline" Class="pl-4">ADMINISTRAÇÃO</MudText>
+
+                <MudNavLink Href="/admin/users" Icon="@Icons.Material.Filled.People">
+                    Usuários
+                </MudNavLink>
+                <MudNavLink Href="/admin/kyc" Icon="@Icons.Material.Filled.VerifiedUser">
+                    Verificações (KYC)
+                </MudNavLink>
+                <MudNavLink Href="/admin/disputes" Icon="@Icons.Material.Filled.Gavel">
+                    Disputas
+                </MudNavLink>
+                <MudNavLink Href="/admin/withdrawals" Icon="@Icons.Material.Filled.AccountBalance">
+                    Saques
+                </MudNavLink>
+                <MudNavLink Href="/admin/orders" Icon="@Icons.Material.Filled.Assignment">
+                    Ordens de Serviço
+                </MudNavLink>
+                <MudNavLink Href="/admin/transactions" Icon="@Icons.Material.Filled.Payments">
+                    Transações
+                </MudNavLink>
+                <MudNavLink Href="/admin/categories" Icon="@Icons.Material.Filled.Category">
+                    Categorias
+                </MudNavLink>
+            }
+
+            @if (auth.User.IsInRole("Prestador"))
+            {
+                <MudDivider Class="my-2" />
+                <MudText Typo="Typo.overline" Class="pl-4">PRESTADOR</MudText>
+
+                <MudNavLink Href="/prestador/servicos" Icon="@Icons.Material.Filled.HomeRepairService">
+                    Meus Serviços
+                </MudNavLink>
+                <MudNavLink Href="/prestador/agenda" Icon="@Icons.Material.Filled.CalendarMonth">
+                    Agenda
+                </MudNavLink>
+                <MudNavLink Href="/prestador/propostas" Icon="@Icons.Material.Filled.RequestQuote">
+                    Propostas
+                </MudNavLink>
+                <MudNavLink Href="/prestador/ordens" Icon="@Icons.Material.Filled.WorkHistory">
+                    Minhas Ordens
+                </MudNavLink>
+                <MudNavLink Href="/prestador/portfolio" Icon="@Icons.Material.Filled.PhotoLibrary">
+                    Portfólio
+                </MudNavLink>
+                <MudNavLink Href="/prestador/avaliacoes" Icon="@Icons.Material.Filled.Star">
+                    Avaliações
+                </MudNavLink>
+                <MudNavLink Href="/prestador/carteira" Icon="@Icons.Material.Filled.AccountBalanceWallet">
+                    Carteira
+                </MudNavLink>
+            }
+        </Authorized>
+    </AuthorizeView>
+</MudNavMenu>

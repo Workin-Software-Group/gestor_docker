@@ -1,0 +1,178 @@
+@page "/admin/categories"
+@inject ICategoryService CategoryService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Categorias · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <MudText Typo="Typo.h4" Class="mb-2">Categorias</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-4">
+            Gestão das categorias de serviço oferecidas na plataforma.
+        </MudText>
+
+        <MudAlert Severity="Severity.Info" Class="mb-4" Dense="true">
+            A API atual lista <strong>apenas categorias ativas</strong>.
+            Após desativar uma categoria, ela some daqui (soft delete).
+            Pra ver inativas, seria necessário um endpoint admin específico.
+        </MudAlert>
+
+        <!-- Criar nova categoria -->
+        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
+            <MudText Typo="Typo.subtitle2" Class="mb-2">Criar nova categoria</MudText>
+            <div class="d-flex" style="gap: 8px;">
+                <MudTextField @bind-Value="_newName"
+                              Placeholder="Nome da categoria"
+                              Variant="Variant.Outlined" Margin="Margin.Dense"
+                              Class="flex-grow-1"
+                              MaxLength="100"
+                              Immediate="true"
+                              OnKeyUp="@HandleNewKeyUp" />
+                <MudButton Color="Color.Primary" Variant="Variant.Filled"
+                           StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="@CreateAsync"
+                           Disabled="@(_creating || string.IsNullOrWhiteSpace(_newName))">
+                    Criar
+                </MudButton>
+            </div>
+        </MudPaper>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4">Erro: @_error</MudAlert>
+        }
+
+        <!-- Lista -->
+        <MudPaper Elevation="2">
+            <MudTable Items="@_items" Dense="true" Hover="true"
+                      Loading="@_loading" LoadingProgressColor="Color.Primary"
+                      Context="row">
+                <HeaderContent>
+                    <MudTh>Nome</MudTh>
+                    <MudTh>Status</MudTh>
+                    <MudTh Style="text-align:right;">Ações</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Nome">@row.Nome</MudTd>
+                    <MudTd DataLabel="Status">
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">Ativa</MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Ações" Style="text-align:right;">
+                        <MudTooltip Text="Renomear">
+                            <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
+                                           Color="Color.Primary"
+                                           OnClick="@(() => RenameAsync(row))" />
+                        </MudTooltip>
+                        <MudTooltip Text="Desativar">
+                            <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Block"
+                                           Color="Color.Error"
+                                           OnClick="@(() => DeactivateAsync(row))" />
+                        </MudTooltip>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText>Nenhuma categoria ativa.</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        </MudPaper>
+
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mt-3">
+            Total: @_items.Count categoria(s) ativa(s)
+        </MudText>
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private List<CategoryItem> _items = new();
+    private bool _loading;
+    private bool _creating;
+    private string? _error;
+    private string _newName = string.Empty;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var list = await CategoryService.ListActiveAsync();
+            _items = list.OrderBy(c => c.Nome).ToList();
+        }
+        catch (Exception ex) { _error = ex.Message; _items = new(); }
+        finally { _loading = false; }
+    }
+
+    private async Task HandleNewKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await CreateAsync();
+    }
+
+    private async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newName)) return;
+        _creating = true;
+        try
+        {
+            var created = await CategoryService.CreateAsync(_newName.Trim());
+            _items.Add(created);
+            _items = _items.OrderBy(c => c.Nome).ToList();
+            _newName = string.Empty;
+            Snackbar.Add("Categoria criada.", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+        finally { _creating = false; }
+    }
+
+    private async Task RenameAsync(CategoryItem item)
+    {
+        var parameters = new DialogParameters
+        {
+            ["InitialValue"] = item.Nome,
+            ["Title"] = "Renomear categoria",
+        };
+        var dialog = await DialogService.ShowAsync<RenameDialog>("Renomear", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not string novoNome ||
+            string.IsNullOrWhiteSpace(novoNome) || novoNome == item.Nome) return;
+
+        try
+        {
+            var updated = await CategoryService.RenameAsync(item.Id, novoNome.Trim());
+            item.Nome = updated.Nome;
+            _items = _items.OrderBy(c => c.Nome).ToList();
+            Snackbar.Add("Categoria renomeada.", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+    }
+
+    private async Task DeactivateAsync(CategoryItem item)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = $"Confirma desativar a categoria \"{item.Nome}\"? Ela some da lista mas " +
+                              "serviços já vinculados permanecem.",
+            ["ButtonText"] = "Desativar",
+            ["Color"] = Color.Error,
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar desativação", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled) return;
+
+        try
+        {
+            await CategoryService.DeactivateAsync(item.Id);
+            _items.Remove(item);
+            Snackbar.Add("Categoria desativada.", Severity.Info);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+    }
+}

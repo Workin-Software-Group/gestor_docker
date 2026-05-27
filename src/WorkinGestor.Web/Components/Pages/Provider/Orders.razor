@@ -1,0 +1,239 @@
+@page "/prestador/ordens"
+@inject IProviderOrdersService OrdersService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Minhas Ordens · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Prestador">
+    <Authorized>
+        <MudText Typo="Typo.h4" Class="mb-2">Minhas Ordens de Serviço</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
+            Inicie ordens agendadas e marque como concluídas quando finalizar o trabalho.
+            O cliente precisa aprovar pra liberar o pagamento.
+        </MudText>
+
+        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6" md="4">
+                    <MudSelect T="string?" Label="Status" Value="@_status"
+                               ValueChanged="@(v => { _status = v; })"
+                               Variant="Variant.Outlined" Dense="true" Clearable="true">
+                        <MudSelectItem T="string?" Value="@null">Todas</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("AGUARDANDO_PAGAMENTO")">Aguardando pagamento</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("AGUARDANDO_INICIO")">Aguardando início</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("EM_EXECUCAO")">Em execução</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("CONCLUIDO_AGUARDA_APROVACAO")">Aguardando aprovação</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("FINALIZADO")">Finalizadas</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("CANCELADO")">Canceladas</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="4" Class="d-flex justify-end">
+                    <MudButton StartIcon="@Icons.Material.Filled.Refresh" Color="Color.Primary"
+                               Variant="Variant.Filled" OnClick="@ReloadAsync" Disabled="@_loading">
+                        Aplicar filtros
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+        }
+        else
+        {
+            <MudPaper Elevation="2">
+                <MudTable Items="@_items" Dense="true" Hover="true"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary"
+                          Context="row">
+                    <HeaderContent>
+                        <MudTh>Código</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh Style="text-align:right;">Valor</MudTh>
+                        <MudTh>Agendado para</MudTh>
+                        <MudTh>Criado em</MudTh>
+                        <MudTh Style="text-align:right;">Ações</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Código">
+                            <span style="font-family: monospace;">@(row.CodigoOs ?? "—")</span>
+                        </MudTd>
+                        <MudTd DataLabel="Status">
+                            <MudChip T="string" Size="Size.Small" Color="@StatusColor(row.Status)" Variant="Variant.Filled">
+                                @StatusLabel(row.Status)
+                            </MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Valor" Style="text-align:right;">
+                            @(row.ValorFinal?.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) ?? "—")
+                        </MudTd>
+                        <MudTd DataLabel="Agendado">@(row.DataAgendada?.ToString("dd/MM/yyyy HH:mm") ?? "—")</MudTd>
+                        <MudTd DataLabel="Criado em">@(row.CriadoEm?.ToString("dd/MM/yyyy") ?? "—")</MudTd>
+                        <MudTd DataLabel="Ações" Style="text-align:right;">
+                            @if (CanStart(row.Status))
+                            {
+                                <MudButton Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined"
+                                           StartIcon="@Icons.Material.Filled.PlayArrow"
+                                           OnClick="@(() => StartAsync(row))">
+                                    Iniciar
+                                </MudButton>
+                            }
+                            @if (CanComplete(row.Status))
+                            {
+                                <MudButton Size="Size.Small" Color="Color.Success" Variant="Variant.Filled"
+                                           StartIcon="@Icons.Material.Filled.Check"
+                                           OnClick="@(() => CompleteAsync(row))">
+                                    Concluir
+                                </MudButton>
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText>Nenhuma ordem encontrada.</MudText>
+                    </NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+
+            <div class="d-flex justify-space-between align-center mt-4">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Página @(_pageIndex + 1) — @_items.Count resultado(s)
+                </MudText>
+                <div>
+                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
+                               OnClick="@PreviousAsync" Disabled="@(_loading || _pageIndex == 0)">
+                        Anterior
+                    </MudButton>
+                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
+                               OnClick="@NextAsync" Disabled="@(_loading || !_hasMore)">
+                        Próxima
+                    </MudButton>
+                </div>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a prestadores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private List<ProviderOrderItem> _items = new();
+    private bool _loading, _hasMore;
+    private string? _error;
+    private string? _status;
+    private string? _cursor;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: true);
+
+    private async Task LoadAsync(bool reset)
+    {
+        _loading = true; _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _cursor = null; }
+        try
+        {
+            var result = await OrdersService.ListMineAsync(_status, 20, _cursor);
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+        }
+        catch (Exception ex) { _error = ex.Message; _items = new(); }
+        finally { _loading = false; }
+    }
+
+    private Task ReloadAsync() => LoadAsync(reset: true);
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_cursor);
+        _cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private static bool CanStart(string s) =>
+        s == "AGUARDANDO_INICIO" || s == "AGUARDANDO_PAGAMENTO";
+
+    private static bool CanComplete(string s) =>
+        s == "EM_EXECUCAO";
+
+    private async Task StartAsync(ProviderOrderItem order)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = $"Confirma iniciar a OS {order.CodigoOs}? O cliente será notificado.",
+            ["ButtonText"] = "Iniciar",
+            ["Color"] = Color.Info,
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Iniciar OS", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled) return;
+
+        try
+        {
+            await OrdersService.StartAsync(order.Id);
+            order.Status = "EM_EXECUCAO";
+            order.DataInicio = DateTime.UtcNow;
+            Snackbar.Add("OS iniciada.", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+    }
+
+    private async Task CompleteAsync(ProviderOrderItem order)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = $"Marcar a OS {order.CodigoOs} como concluída? " +
+                              "O cliente será avisado pra aprovar — só depois o pagamento é liberado.",
+            ["ButtonText"] = "Marcar concluída",
+            ["Color"] = Color.Success,
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Concluir OS", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled) return;
+
+        try
+        {
+            await OrdersService.CompleteAsync(order.Id);
+            order.Status = "CONCLUIDO_AGUARDA_APROVACAO";
+            order.DataFim = DateTime.UtcNow;
+            Snackbar.Add("OS marcada como concluída.", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+    }
+
+    private static Color StatusColor(string s) => s switch
+    {
+        "AGUARDANDO_PAGAMENTO" => Color.Warning,
+        "AGUARDANDO_INICIO" => Color.Warning,
+        "EM_EXECUCAO" => Color.Info,
+        "CONCLUIDO_AGUARDA_APROVACAO" => Color.Info,
+        "FINALIZADO" => Color.Success,
+        "CANCELADO" => Color.Default,
+        _ => Color.Default,
+    };
+
+    private static string StatusLabel(string s) => s switch
+    {
+        "AGUARDANDO_PAGAMENTO" => "Aguardando pgto.",
+        "AGUARDANDO_INICIO" => "Aguardando início",
+        "EM_EXECUCAO" => "Em execução",
+        "CONCLUIDO_AGUARDA_APROVACAO" => "Aguardando aprovação",
+        "FINALIZADO" => "Finalizado",
+        "CANCELADO" => "Cancelado",
+        _ => s,
+    };
+}

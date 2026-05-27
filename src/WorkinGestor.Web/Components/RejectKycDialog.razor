@@ -1,0 +1,41 @@
+@namespace WorkinGestor.Web.Components
+
+<MudDialog>
+    <DialogContent>
+        <MudText Class="mb-4">
+            Informe o motivo da recusa. Essa mensagem será visível para o usuário.
+        </MudText>
+        <MudTextField @bind-Value="_motivo"
+                      Label="Motivo da recusa"
+                      Variant="Variant.Outlined"
+                      Lines="3"
+                      MaxLength="500"
+                      Counter="500"
+                      Immediate="true"
+                      Required="true"
+                      Error="@(_attempted && string.IsNullOrWhiteSpace(_motivo))"
+                      ErrorText="O motivo é obrigatório." />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="Confirm">
+            Recusar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private string _motivo = string.Empty;
+    private bool _attempted;
+
+    private void Confirm()
+    {
+        _attempted = true;
+        if (string.IsNullOrWhiteSpace(_motivo)) return;
+        MudDialog.Close(DialogResult.Ok<string>(_motivo.Trim()));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

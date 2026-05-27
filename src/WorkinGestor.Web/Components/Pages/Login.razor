@@ -1,0 +1,132 @@
+@page "/login"
+@layout LoginLayout
+@using System.ComponentModel.DataAnnotations
+@inject WorkinAuthStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<PageTitle>Entrar · Workin Gestor</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraSmall" Class="d-flex align-center" Style="min-height: 100vh;">
+    <MudPaper Elevation="3" Class="pa-8 mt-8" Style="width: 100%;">
+        <div class="d-flex justify-center mb-6">
+            <MudIcon Icon="@Icons.Material.Filled.HomeRepairService" Color="Color.Primary"
+                     Style="font-size: 4rem;" />
+        </div>
+
+        <MudText Typo="Typo.h4" Align="Align.Center" Class="mb-2">Workin Gestor</MudText>
+        <MudText Typo="Typo.body2" Align="Align.Center" Class="mb-6 mud-text-secondary">
+            Painel administrativo da plataforma
+        </MudText>
+
+        <EditForm Model="@_model" OnValidSubmit="@HandleLogin">
+            <DataAnnotationsValidator />
+
+            <MudTextField @bind-Value="_model.Email"
+                          Label="E-mail"
+                          Variant="Variant.Outlined"
+                          InputType="InputType.Email"
+                          For="@(() => _model.Email)"
+                          Disabled="@_isLoading"
+                          Class="mb-3" />
+
+            <MudTextField @bind-Value="_model.Senha"
+                          Label="Senha"
+                          Variant="Variant.Outlined"
+                          InputType="InputType.Password"
+                          For="@(() => _model.Senha)"
+                          Disabled="@_isLoading"
+                          Class="mb-4" />
+
+            @if (!string.IsNullOrEmpty(_errorMessage))
+            {
+                <MudAlert Severity="Severity.Error" Class="mb-4" Dense="true">
+                    @_errorMessage
+                </MudAlert>
+            }
+
+            <MudButton ButtonType="ButtonType.Submit"
+                       Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       Size="Size.Large"
+                       FullWidth="true"
+                       Disabled="@_isLoading">
+                @if (_isLoading)
+                {
+                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                    <MudText Class="ms-2">Entrando...</MudText>
+                }
+                else
+                {
+                    <MudText>Entrar</MudText>
+                }
+            </MudButton>
+        </EditForm>
+
+        <MudText Typo="Typo.caption" Align="Align.Center" Class="mt-6 mud-text-secondary d-block">
+            Apenas administradores e prestadores cadastrados podem acessar este painel.
+        </MudText>
+    </MudPaper>
+</MudContainer>
+
+@code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+
+    private readonly LoginModel _model = new();
+    private bool _isLoading;
+    private string? _errorMessage;
+
+    private async Task HandleLogin()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+
+        try
+        {
+            await AuthStateProvider.SignInAsync(_model.Email.Trim(), _model.Senha);
+
+            Snackbar.Add($"Bem-vindo, {_model.Email}!", Severity.Success);
+
+            var target = "/";
+            if (!string.IsNullOrEmpty(ReturnUrl))
+            {
+                var decoded = Uri.UnescapeDataString(ReturnUrl);
+                if (decoded.StartsWith('/') && !decoded.StartsWith("//"))
+                    target = decoded;
+            }
+            Navigation.NavigateTo(target, forceLoad: false);
+        }
+        catch (ApiException ex)
+        {
+            _errorMessage = ex.Code switch
+            {
+                "INVALID_CREDENTIALS" => "E-mail ou senha inválidos.",
+                "ACCOUNT_INACTIVE" => "Conta inativa. Procure o suporte.",
+                _ => ex.Message,
+            };
+        }
+        catch (HttpRequestException)
+        {
+            _errorMessage = "Não foi possível conectar à API. Verifique se o backend está rodando em localhost:8000.";
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Erro inesperado: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private sealed class LoginModel
+    {
+        [Required(ErrorMessage = "Informe o e-mail.")]
+        [EmailAddress(ErrorMessage = "E-mail inválido.")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Informe a senha.")]
+        [MinLength(6, ErrorMessage = "Senha deve ter ao menos 6 caracteres.")]
+        public string Senha { get; set; } = string.Empty;
+    }
+}

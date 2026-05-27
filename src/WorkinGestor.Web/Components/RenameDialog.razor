@@ -1,0 +1,47 @@
+@namespace WorkinGestor.Web.Components
+
+<MudDialog>
+    <DialogContent>
+        <MudTextField @bind-Value="_value"
+                      Label="Novo nome"
+                      Variant="Variant.Outlined"
+                      MaxLength="100"
+                      Immediate="true"
+                      AutoFocus="true"
+                      OnKeyUp="@HandleKeyUp" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Confirm"
+                   Disabled="@string.IsNullOrWhiteSpace(_value)">
+            Salvar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string InitialValue { get; set; } = string.Empty;
+
+    private string _value = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        _value = InitialValue;
+    }
+
+    private void HandleKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") Confirm();
+        else if (e.Key == "Escape") Cancel();
+    }
+
+    private void Confirm()
+    {
+        if (string.IsNullOrWhiteSpace(_value)) return;
+        MudDialog.Close(DialogResult.Ok<string>(_value.Trim()));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

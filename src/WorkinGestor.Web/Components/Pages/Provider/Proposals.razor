@@ -1,0 +1,165 @@
+@page "/prestador/propostas"
+@inject IProposalsService ProposalsService
+
+<PageTitle>Propostas · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Prestador">
+    <Authorized>
+        <MudText Typo="Typo.h4" Class="mb-2">Propostas enviadas</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
+            Acompanhe as propostas que você enviou para solicitações de clientes. Para enviar
+            novas propostas, use o aplicativo mobile.
+        </MudText>
+
+        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6" md="4">
+                    <MudSelect T="string?" Label="Status" Value="@_filter.Status"
+                               ValueChanged="@(v => _filter.Status = v)"
+                               Variant="Variant.Outlined" Dense="true" Clearable="true">
+                        <MudSelectItem T="string?" Value="@null">Todas</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("PENDENTE")">Pendentes</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("ACEITA")">Aceitas</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("RECUSADA")">Recusadas</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("CANCELADA")">Canceladas</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("CONTRA_PROPOSTA")">Em negociação</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="4" Class="d-flex justify-end">
+                    <MudButton StartIcon="@Icons.Material.Filled.Refresh" Color="Color.Primary"
+                               Variant="Variant.Filled" OnClick="@ReloadAsync" Disabled="@_loading">
+                        Aplicar filtros
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+        }
+        else
+        {
+            <MudPaper Elevation="2">
+                <MudTable Items="@_items" Dense="true" Hover="true"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary"
+                          Context="row">
+                    <HeaderContent>
+                        <MudTh>Solicitação</MudTh>
+                        <MudTh Style="text-align:right;">Valor</MudTh>
+                        <MudTh>Prazo</MudTh>
+                        <MudTh>Rodada</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh>Criada em</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Solicitação">
+                            <span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.SolicitacaoId)</span>
+                            @if (!string.IsNullOrEmpty(row.Mensagem))
+                            {
+                                <br />
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                    @(row.Mensagem.Length > 60 ? row.Mensagem[..60] + "…" : row.Mensagem)
+                                </MudText>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Valor" Style="text-align:right;">
+                            @(row.Valor?.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) ?? "—")
+                        </MudTd>
+                        <MudTd DataLabel="Prazo">
+                            @(row.PrazoDias.HasValue ? $"{row.PrazoDias} dia(s)" : "—")
+                        </MudTd>
+                        <MudTd DataLabel="Rodada">@(row.RodadaNegociacao ?? 1)</MudTd>
+                        <MudTd DataLabel="Status">
+                            <MudChip T="string" Size="Size.Small" Color="@StatusColor(row.Status)" Variant="Variant.Filled">
+                                @row.Status
+                            </MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Criada em">@(row.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")</MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText>Nenhuma proposta encontrada.</MudText>
+                    </NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+
+            <div class="d-flex justify-space-between align-center mt-4">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Página @(_pageIndex + 1) — @_items.Count resultado(s)
+                </MudText>
+                <div>
+                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
+                               OnClick="@PreviousAsync" Disabled="@(_loading || _pageIndex == 0)">
+                        Anterior
+                    </MudButton>
+                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
+                               OnClick="@NextAsync" Disabled="@(_loading || !_hasMore)">
+                        Próxima
+                    </MudButton>
+                </div>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a prestadores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private readonly ProposalListFilter _filter = new() { Limit = 20 };
+    private List<ProposalListItem> _items = new();
+    private bool _loading, _hasMore;
+    private string? _error;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: true);
+
+    private async Task LoadAsync(bool reset)
+    {
+        _loading = true; _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await ProposalsService.ListMineAsync(_filter);
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+        }
+        catch (Exception ex) { _error = ex.Message; _items = new(); }
+        finally { _loading = false; }
+    }
+
+    private Task ReloadAsync() => LoadAsync(reset: true);
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private static Color StatusColor(string s) => s switch
+    {
+        "PENDENTE" => Color.Warning,
+        "ACEITA" => Color.Success,
+        "RECUSADA" => Color.Error,
+        "CANCELADA" => Color.Default,
+        "CONTRA_PROPOSTA" => Color.Info,
+        _ => Color.Default,
+    };
+
+    private static string TruncateId(string? id) =>
+        string.IsNullOrEmpty(id) ? "—" : (id.Length > 8 ? id[..8] + "…" : id);
+}

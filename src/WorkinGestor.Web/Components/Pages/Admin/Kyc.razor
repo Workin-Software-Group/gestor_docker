@@ -1,0 +1,200 @@
+@page "/admin/kyc"
+@inject IKycService KycService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Verificações (KYC) · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <MudText Typo="Typo.h4" Class="mb-2">Verificações de Identidade (KYC)</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
+            Aprove ou recuse documentos enviados pelos prestadores para validação.
+        </MudText>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">Erro: @_error</MudAlert>
+        }
+        else if (_items.Count == 0 && !_loading)
+        {
+            <MudAlert Severity="Severity.Success">Nenhuma verificação pendente. 🎉</MudAlert>
+        }
+        else
+        {
+            @if (_loading && _items.Count == 0)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+            }
+
+            <MudGrid>
+                @foreach (var item in _items)
+                {
+                    <MudItem xs="12" md="6">
+                        <MudCard Elevation="2">
+                            <MudCardContent>
+                                <div class="d-flex justify-space-between align-center mb-2">
+                                    <MudText Typo="Typo.subtitle1">
+                                        <strong>Usuário:</strong>
+                                        <span style="font-family: monospace; font-size: 0.85em;">@TruncateId(item.UsuarioId)</span>
+                                    </MudText>
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Filled">PENDENTE</MudChip>
+                                </div>
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+                                    Enviado em: @(item.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")
+                                </MudText>
+
+                                <MudGrid Spacing="2">
+                                    <MudItem xs="6">
+                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">Documento</MudText>
+                                        @if (!string.IsNullOrEmpty(item.DocumentoUrl))
+                                        {
+                                            <MudLink Href="@item.DocumentoUrl" Target="_blank">
+                                                <MudIcon Icon="@Icons.Material.Filled.Description" Class="mr-1" />
+                                                Abrir documento
+                                            </MudLink>
+                                        }
+                                        else
+                                        {
+                                            <MudText>—</MudText>
+                                        }
+                                    </MudItem>
+                                    <MudItem xs="6">
+                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">Selfie</MudText>
+                                        @if (!string.IsNullOrEmpty(item.SelfieUrl))
+                                        {
+                                            <MudLink Href="@item.SelfieUrl" Target="_blank">
+                                                <MudIcon Icon="@Icons.Material.Filled.AccountBox" Class="mr-1" />
+                                                Abrir selfie
+                                            </MudLink>
+                                        }
+                                        else
+                                        {
+                                            <MudText>—</MudText>
+                                        }
+                                    </MudItem>
+                                </MudGrid>
+                            </MudCardContent>
+                            <MudCardActions>
+                                <MudButton Color="Color.Error" Variant="Variant.Outlined"
+                                           StartIcon="@Icons.Material.Filled.Close"
+                                           OnClick="@(() => RejectAsync(item))">
+                                    Recusar
+                                </MudButton>
+                                <MudButton Color="Color.Success" Variant="Variant.Filled"
+                                           StartIcon="@Icons.Material.Filled.Check"
+                                           OnClick="@(() => ApproveAsync(item))">
+                                    Aprovar
+                                </MudButton>
+                            </MudCardActions>
+                        </MudCard>
+                    </MudItem>
+                }
+            </MudGrid>
+
+            <div class="d-flex justify-space-between align-center mt-4">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Página @(_pageIndex + 1) — @_items.Count pendente(s)
+                </MudText>
+                <div>
+                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
+                               OnClick="@PreviousAsync" Disabled="@(_loading || _pageIndex == 0)">
+                        Anterior
+                    </MudButton>
+                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
+                               OnClick="@NextAsync" Disabled="@(_loading || !_hasMore)">
+                        Próxima
+                    </MudButton>
+                </div>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private readonly KycListFilter _filter = new() { Limit = 20 };
+    private List<KycListItem> _items = new();
+    private bool _loading, _hasMore;
+    private string? _error;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: true);
+
+    private async Task LoadAsync(bool reset)
+    {
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await KycService.ListPendingAsync(_filter);
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+        }
+        catch (Exception ex) { _error = ex.Message; _items = new(); }
+        finally { _loading = false; }
+    }
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task ApproveAsync(KycListItem item)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = "Confirma aprovar esta verificação? O usuário será marcado como verificado.",
+            ["ButtonText"] = "Aprovar",
+            ["Color"] = Color.Success,
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Aprovar KYC", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled) return;
+
+        try
+        {
+            await KycService.ApproveAsync(item.Id);
+            _items.Remove(item);
+            Snackbar.Add("Verificação aprovada.", Severity.Success);
+        }
+        catch (Exception ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+    }
+
+    private async Task RejectAsync(KycListItem item)
+    {
+        var dialog = await DialogService.ShowAsync<RejectKycDialog>("Recusar KYC");
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not string motivo || string.IsNullOrWhiteSpace(motivo))
+            return;
+
+        try
+        {
+            await KycService.RejectAsync(item.Id, motivo.Trim());
+            _items.Remove(item);
+            Snackbar.Add("Verificação recusada.", Severity.Info);
+        }
+        catch (Exception ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+    }
+
+    private static string TruncateId(string? id) =>
+        string.IsNullOrEmpty(id) ? "—" : (id.Length > 12 ? id[..12] + "…" : id);
+}

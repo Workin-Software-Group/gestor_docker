@@ -1,0 +1,279 @@
+@page "/admin/users"
+@inject IUserAdminService UserAdminService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Usuários · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <MudText Typo="Typo.h4" Class="mb-2">Usuários</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
+            Liste, filtre e gerencie clientes e prestadores cadastrados na plataforma.
+        </MudText>
+
+        <!-- Filtros -->
+        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
+            <MudGrid Spacing="2" Justify="Justify.FlexStart">
+                <MudItem xs="12" sm="4" md="3">
+                    <MudSelect T="string?" Label="Tipo de usuário" Value="@_filter.TipoUsuario"
+                               ValueChanged="@OnTipoChanged" Variant="Variant.Outlined" Dense="true" Clearable="true">
+                        <MudSelectItem T="string?" Value="@null">Todos</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("CLIENTE")">Cliente</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("PRESTADOR")">Prestador</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("AMBOS")">Ambos</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="4" md="3">
+                    <MudSelect T="bool?" Label="Status" Value="@_filter.IsAtivo"
+                               ValueChanged="@OnAtivoChanged" Variant="Variant.Outlined" Dense="true" Clearable="true">
+                        <MudSelectItem T="bool?" Value="@((bool?)null)">Todos</MudSelectItem>
+                        <MudSelectItem T="bool?" Value="@((bool?)true)">Ativos</MudSelectItem>
+                        <MudSelectItem T="bool?" Value="@((bool?)false)">Inativos</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="4" md="2">
+                    <MudSelect T="int" Label="Por página" @bind-Value="_filter.Limit"
+                               Variant="Variant.Outlined" Dense="true">
+                        <MudSelectItem Value="10">10</MudSelectItem>
+                        <MudSelectItem Value="20">20</MudSelectItem>
+                        <MudSelectItem Value="50">50</MudSelectItem>
+                        <MudSelectItem Value="100">100</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="12" md="4" Class="d-flex justify-end">
+                    <MudButton StartIcon="@Icons.Material.Filled.Refresh"
+                               Color="Color.Primary" Variant="Variant.Filled"
+                               OnClick="@ReloadFromStartAsync" Disabled="@_loading">
+                        Aplicar filtros
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+
+        <!-- Tabela -->
+        @if (_loading && _items.Count == 0)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+        else if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4">
+                Erro ao carregar usuários: @_error
+            </MudAlert>
+        }
+        else
+        {
+            <MudPaper Elevation="2">
+                <MudTable Items="@_items" Dense="true" Hover="true" Bordered="false"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary"
+                          Context="row">
+                    <HeaderContent>
+                        <MudTh>Nome</MudTh>
+                        <MudTh>E-mail</MudTh>
+                        <MudTh>Tipo</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh>Verificado</MudTh>
+                        <MudTh>Criado em</MudTh>
+                        <MudTh Style="text-align:right;">Ações</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Nome">
+                            @row.Nome
+                            @if (row.IsAdmin)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="ml-2">ADMIN</MudChip>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="E-mail">@row.Email</MudTd>
+                        <MudTd DataLabel="Tipo">
+                            <MudChip T="string" Size="Size.Small" Color="@TipoColor(row.TipoUsuario)" Variant="Variant.Outlined">
+                                @row.TipoUsuario
+                            </MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Status">
+                            <MudChip T="string" Size="Size.Small"
+                                     Color="@(row.IsAtivo ? Color.Success : Color.Default)"
+                                     Variant="@(row.IsAtivo ? Variant.Filled : Variant.Outlined)">
+                                @(row.IsAtivo ? "Ativo" : "Inativo")
+                            </MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Verificado">
+                            @if (row.IsVerificado)
+                            {
+                                <MudIcon Icon="@Icons.Material.Filled.Verified" Color="Color.Success" Size="Size.Small" />
+                            }
+                            else
+                            {
+                                <MudIcon Icon="@Icons.Material.Filled.Cancel" Color="Color.Default" Size="Size.Small" />
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Criado em">
+                            @(row.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")
+                        </MudTd>
+                        <MudTd DataLabel="Ações" Style="text-align:right;">
+                            <MudTooltip Text="@(row.IsAtivo ? "Desativar conta" : "Ativar conta")">
+                                <MudIconButton Size="Size.Small"
+                                               Icon="@(row.IsAtivo ? Icons.Material.Filled.Block : Icons.Material.Filled.CheckCircle)"
+                                               Color="@(row.IsAtivo ? Color.Error : Color.Success)"
+                                               OnClick="@(() => OpenToggleDialogAsync(row))"
+                                               Disabled="@row.IsAdmin" />
+                            </MudTooltip>
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText>Nenhum usuário encontrado com esses filtros.</MudText>
+                    </NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+
+            <!-- Paginação cursor -->
+            <div class="d-flex justify-space-between align-center mt-4">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Página @(_pageIndex + 1) — @_items.Count resultado(s)
+                </MudText>
+                <div>
+                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
+                               OnClick="@PreviousPageAsync"
+                               Disabled="@(_loading || _pageIndex == 0)">
+                        Anterior
+                    </MudButton>
+                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
+                               OnClick="@NextPageAsync"
+                               Disabled="@(_loading || !_hasMore)">
+                        Próxima
+                    </MudButton>
+                </div>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private readonly UsuarioListFilter _filter = new() { Limit = 20 };
+
+    private List<UsuarioListItem> _items = new();
+    private bool _loading;
+    private bool _hasMore;
+    private string? _error;
+
+    // Cursor-based pagination: a API só dá "próximo cursor". Pra voltar, mantemos
+    // uma pilha de cursores usados em cada página visitada.
+    private readonly Stack<string?> _cursorHistory = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync(resetPagination: true);
+    }
+
+    private async Task LoadAsync(bool resetPagination)
+    {
+        _loading = true;
+        _error = null;
+
+        if (resetPagination)
+        {
+            _cursorHistory.Clear();
+            _nextCursor = null;
+            _pageIndex = 0;
+            _filter.Cursor = null;
+        }
+
+        try
+        {
+            var result = await UserAdminService.ListAsync(_filter);
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _items = new();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Falha de conexão: {ex.Message}";
+            _items = new();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private Task ReloadFromStartAsync() => LoadAsync(resetPagination: true);
+
+    private async Task NextPageAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _cursorHistory.Push(_filter.Cursor);   // guarda cursor da página atual pra poder voltar
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(resetPagination: false);
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        if (_cursorHistory.Count == 0) return;
+        _filter.Cursor = _cursorHistory.Pop();
+        _pageIndex--;
+        await LoadAsync(resetPagination: false);
+    }
+
+    private void OnTipoChanged(string? value)
+    {
+        _filter.TipoUsuario = value;
+    }
+
+    private void OnAtivoChanged(bool? value)
+    {
+        _filter.IsAtivo = value;
+    }
+
+    private static Color TipoColor(string tipo) => tipo switch
+    {
+        "CLIENTE" => Color.Info,
+        "PRESTADOR" => Color.Secondary,
+        "AMBOS" => Color.Tertiary,
+        _ => Color.Default,
+    };
+
+    private async Task OpenToggleDialogAsync(UsuarioListItem usuario)
+    {
+        var willActivate = !usuario.IsAtivo;
+        var actionLabel = willActivate ? "ativar" : "desativar";
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = $"Confirma {actionLabel} a conta de {usuario.Nome} ({usuario.Email})?",
+            ["ButtonText"] = willActivate ? "Ativar" : "Desativar",
+            ["Color"] = willActivate ? Color.Success : Color.Error,
+        };
+
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar ação", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled) return;
+
+        try
+        {
+            await UserAdminService.ActivateAsync(usuario.Id, willActivate);
+            usuario.IsAtivo = willActivate;
+            Snackbar.Add(
+                willActivate ? "Conta ativada." : "Conta desativada.",
+                willActivate ? Severity.Success : Severity.Info);
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add($"Erro: {ex.Message}", Severity.Error);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Falha de conexão: {ex.Message}", Severity.Error);
+        }
+    }
+}
