@@ -26,9 +26,15 @@ public interface IProviderOrdersService
     /// <summary>GET /orders — orders do prestador logado (API filtra pelo token).</summary>
     Task<PagedResult<ProviderOrderItem>> ListMineAsync(string? status, int limit = 20, string? cursor = null, CancellationToken ct = default);
 
-    /// <summary>PATCH /orders/{id}/start — marca como em execução.</summary>
+    /// <summary>
+    /// PATCH /orders/{id}/schedule — agenda a OS (só válido em AGUARDANDO_PAGAMENTO → AGENDADO).
+    /// Precisa vir antes de <see cref="StartAsync"/>.
+    /// </summary>
+    Task ScheduleAsync(string orderId, DateTime dataAgendada, CancellationToken ct = default);
+
+    /// <summary>PATCH /orders/{id}/start — marca como em andamento (só válido em AGENDADO → EM_ANDAMENTO).</summary>
     Task StartAsync(string orderId, CancellationToken ct = default);
 
-    /// <summary>PATCH /orders/{id}/complete — marca como finalizado (aguarda aprovação do cliente).</summary>
+    /// <summary>PATCH /orders/{id}/complete — marca como concluída, aguardando aprovação do cliente (EM_ANDAMENTO → CONCLUIDO).</summary>
     Task CompleteAsync(string orderId, CancellationToken ct = default);
 }

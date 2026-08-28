@@ -30,8 +30,8 @@
                         @for (int s = 5; s >= 1; s--)
                         {
                             var star = s;
-                            var count = _items.Count(r => r.Nota == star);
-                            var total = Math.Max(_items.Count, 1);
+                            var count = _distribuicaoNotas.GetValueOrDefault(star.ToString(), 0);
+                            var total = Math.Max(_totalAvaliacoes, 1);
                             var pct = (double)count / total * 100;
                             <div class="d-flex align-center mt-1" style="gap:8px;">
                                 <MudText Typo="Typo.caption" Style="width:24px;">@star ★</MudText>
@@ -110,6 +110,8 @@
 @code {
     private ProviderProfile? _profile;
     private List<ReviewItem> _items = new();
+    private Dictionary<string, int> _distribuicaoNotas = new();
+    private int _totalAvaliacoes;
     private bool _loading, _hasMore;
     private string? _error;
     private string? _cursor;
@@ -138,6 +140,8 @@
             _items = result.Items.ToList();
             _hasMore = result.HasMore;
             _nextCursor = result.NextCursor;
+            _distribuicaoNotas = result.DistribuicaoNotas.ToDictionary(kv => kv.Key, kv => kv.Value);
+            _totalAvaliacoes = result.Total;
         }
         catch (Exception ex) { _error = ex.Message; _items = new(); }
         finally { _loading = false; }

@@ -1,6 +1,7 @@
 @inherits LayoutComponentBase
 @inject WorkinAuthStateProvider AuthStateProvider
 @inject NavigationManager Navigation
+@inject INotificationService NotificationService
 
 <MudThemeProvider Theme="@_theme" IsDarkMode="false" />
 <MudPopoverProvider />
@@ -15,13 +16,27 @@
         <MudSpacer />
         <AuthorizeView>
             <Authorized>
-                <MudText Typo="Typo.body2" Class="mr-4">
-                    @context.User.Identity?.Name
-                    @if (context.User.IsInRole("Admin"))
-                    {
-                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="ml-2">ADMIN</MudChip>
-                    }
-                </MudText>
+                <MudTooltip Text="Notificações">
+                    <MudBadge Content="@_unreadBadgeText" Color="Color.Error" Overlap="true"
+                              Visible="@(_unreadCount > 0)" Class="mr-2">
+                        <MudIconButton Icon="@Icons.Material.Filled.Notifications" Color="Color.Inherit"
+                                       OnClick="@(() => Navigation.NavigateTo("/notificacoes"))" />
+                    </MudBadge>
+                </MudTooltip>
+
+                <MudTooltip Text="Meu perfil">
+                    <MudButton Color="Color.Inherit" Class="mr-2 text-none"
+                               OnClick="@(() => Navigation.NavigateTo("/perfil"))">
+                        <MudText Typo="Typo.body2">
+                            @context.User.Identity?.Name
+                            @if (context.User.IsInRole("Admin"))
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="ml-2">ADMIN</MudChip>
+                            }
+                        </MudText>
+                    </MudButton>
+                </MudTooltip>
+
                 <MudTooltip Text="Sair">
                     <MudIconButton Icon="@Icons.Material.Filled.Logout" Color="Color.Inherit"
                                    OnClick="@HandleLogout" />
@@ -61,18 +76,20 @@
 @code {
     private bool _drawerOpen = true;
     private bool _initialized;
+    private int _unreadCount;
+    private string _unreadBadgeText => _unreadCount > 20 ? "20+" : _unreadCount.ToString();
 
     private readonly MudTheme _theme = new()
     {
         PaletteLight = new PaletteLight
         {
-            Primary = "#1565C0",       // azul Workin
-            Secondary = "#FF7043",     // laranja de destaque
-            AppbarBackground = "#1565C0",
-            Background = "#F5F7FA",
+            Primary = "#7B1FA2",          // roxo Workin (entre #5E35B1 e #9C27B0)
+            Secondary = "#FF7043",         // laranja de destaque
+            AppbarBackground = "#5E35B1",  // roxo escuro
+            Background = "#F5F3F8",        // fundo levemente roxo
             DrawerBackground = "#FFFFFF",
-            DrawerText = "rgba(0,0,0,0.7)",
-            DrawerIcon = "rgba(0,0,0,0.7)",
+            DrawerText = "rgba(0,0,0,0.75)",
+            DrawerIcon = "rgba(0,0,0,0.75)",
         },
         Typography = new Typography
         {
@@ -87,14 +104,21 @@
     {
         if (firstRender && !_initialized)
         {
-            // Restaura a sessão do ProtectedSessionStorage (precisa de JS interop = só após primeiro render).
-            // O TryRestoreSessionAsync internamente notifica os AuthorizeView/AuthorizeRouteView
-            // de mudança de estado, então quem está logado vê o conteúdo automaticamente.
             await AuthStateProvider.TryRestoreSessionAsync();
-
             _initialized = true;
+            await LoadUnreadCountAsync();
             StateHasChanged();
         }
+    }
+
+    private async Task LoadUnreadCountAsync()
+    {
+        try
+        {
+            var result = await NotificationService.ListAsync(lida: false, limit: 20);
+            _unreadCount = result.Items.Count + (result.HasMore ? 1 : 0); // +1 sinaliza "tem mais" (vira "20+")
+        }
+        catch { /* não bloqueia o layout se a sondagem falhar (ex.: sem sessão ainda) */ }
     }
 
     private void ToggleDrawer() => _drawerOpen = !_drawerOpen;

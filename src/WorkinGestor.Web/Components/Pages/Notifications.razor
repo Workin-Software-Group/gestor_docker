@@ -1,0 +1,194 @@
+@page "/notificacoes"
+@inject INotificationService NotificationService
+@inject ISnackbar Snackbar
+
+<PageTitle>Notificações · Workin Gestor</PageTitle>
+
+<AuthorizeView>
+    <Authorized>
+        <div class="d-flex justify-space-between align-center mb-2">
+            <MudText Typo="Typo.h4">Notificações</MudText>
+            <MudButton StartIcon="@Icons.Material.Filled.DoneAll" Variant="Variant.Outlined"
+                       OnClick="@MarkAllReadAsync" Disabled="@(_loading || _items.All(i => i.Lida))">
+                Marcar todas como lidas
+            </MudButton>
+        </div>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
+            Avisos sobre eventos da sua conta na plataforma.
+        </MudText>
+
+        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6" md="4">
+                    <MudSelect T="bool?" Label="Status" Value="@_soNaoLidas"
+                               ValueChanged="@(v => { _soNaoLidas = v; })"
+                               Variant="Variant.Outlined" Dense="true" Clearable="true">
+                        <MudSelectItem T="bool?" Value="@((bool?)null)">Todas</MudSelectItem>
+                        <MudSelectItem T="bool?" Value="@((bool?)false)">Não lidas</MudSelectItem>
+                        <MudSelectItem T="bool?" Value="@((bool?)true)">Lidas</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="4" Class="d-flex justify-end">
+                    <MudButton StartIcon="@Icons.Material.Filled.Refresh" Color="Color.Primary"
+                               Variant="Variant.Filled" OnClick="@ReloadAsync" Disabled="@_loading">
+                        Aplicar filtros
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+        }
+        else if (_items.Count == 0 && !_loading)
+        {
+            <MudPaper Outlined="true" Class="pa-8 text-center">
+                <MudIcon Icon="@Icons.Material.Filled.NotificationsNone" Size="Size.Large" Class="mud-text-secondary" />
+                <MudText Class="mt-2">Nenhuma notificação por aqui.</MudText>
+            </MudPaper>
+        }
+        else
+        {
+            @if (_loading)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" />
+            }
+
+            @foreach (var item in _items)
+            {
+                <MudPaper Elevation="@(item.Lida ? 0 : 2)" Outlined="@item.Lida" Class="pa-4 mb-2">
+                    <div class="d-flex justify-space-between align-start" style="gap:12px;">
+                        <div style="flex:1;">
+                            <div class="d-flex align-center" style="gap:8px;">
+                                @if (!item.Lida)
+                                {
+                                    <MudIcon Icon="@Icons.Material.Filled.FiberManualRecord" Size="Size.Small" Color="Color.Primary" />
+                                }
+                                <MudText Typo="Typo.subtitle1">@item.Titulo</MudText>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(item.Corpo))
+                            {
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary mt-1">@item.Corpo</MudText>
+                            }
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">
+                                @(item.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")
+                            </MudText>
+                        </div>
+                        <div class="d-flex" style="gap:4px;">
+                            @if (!item.Lida)
+                            {
+                                <MudTooltip Text="Marcar como lida">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Done" Size="Size.Small"
+                                                   OnClick="@(() => MarkReadAsync(item))" />
+                                </MudTooltip>
+                            }
+                            <MudTooltip Text="Remover">
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                                               OnClick="@(() => DeleteAsync(item))" />
+                            </MudTooltip>
+                        </div>
+                    </div>
+                </MudPaper>
+            }
+
+            <div class="d-flex justify-space-between align-center mt-4">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    @_items.Count notificação(ões)
+                </MudText>
+                <div>
+                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
+                               OnClick="@PreviousAsync" Disabled="@(_loading || _pageIndex == 0)">
+                        Anterior
+                    </MudButton>
+                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
+                               OnClick="@NextAsync" Disabled="@(_loading || !_hasMore)">
+                        Próxima
+                    </MudButton>
+                </div>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <RedirectToLogin />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private List<NotificationItem> _items = new();
+    private bool? _soNaoLidas;
+    private bool _loading, _hasMore;
+    private string? _error;
+    private string? _cursor;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: true);
+
+    private async Task LoadAsync(bool reset)
+    {
+        _loading = true; _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _cursor = null; }
+        try
+        {
+            bool? lida = _soNaoLidas switch { false => false, true => true, _ => null };
+            var result = await NotificationService.ListAsync(lida, 20, _cursor);
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+        }
+        catch (Exception ex) { _error = ex.Message; _items = new(); }
+        finally { _loading = false; }
+    }
+
+    private Task ReloadAsync() => LoadAsync(reset: true);
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_cursor);
+        _cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task MarkReadAsync(NotificationItem item)
+    {
+        try
+        {
+            await NotificationService.MarkReadAsync(item.Id);
+            item.Lida = true;
+        }
+        catch (Exception ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+    }
+
+    private async Task MarkAllReadAsync()
+    {
+        try
+        {
+            await NotificationService.MarkAllReadAsync();
+            foreach (var item in _items) item.Lida = true;
+            Snackbar.Add("Todas as notificações foram marcadas como lidas.", Severity.Success);
+        }
+        catch (Exception ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+    }
+
+    private async Task DeleteAsync(NotificationItem item)
+    {
+        try
+        {
+            await NotificationService.DeleteAsync(item.Id);
+            _items.Remove(item);
+        }
+        catch (Exception ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+    }
+}

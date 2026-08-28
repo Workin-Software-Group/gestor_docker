@@ -81,6 +81,20 @@ public sealed class WorkinApiClient
         };
     }
 
+    /// <summary>
+    /// GET retornando o envelope completo { data, meta } sem desembrulhar — use quando "data" não
+    /// é uma lista simples (ex.: um objeto com sub-listas, como reviews/provider/{id}).
+    /// </summary>
+    public async Task<ApiResponse<T>> GetEnvelopeAsync<T>(string path, CancellationToken ct = default)
+    {
+        using var request = await CreateAuthorizedRequestAsync(HttpMethod.Get, path);
+        using var response = await _http.SendAsync(request, ct);
+        await EnsureSuccessAsync(response, ct);
+
+        return await response.Content.ReadFromJsonAsync<ApiResponse<T>>(JsonOptions, ct)
+            ?? throw new ApiException(response.StatusCode, "EMPTY_RESPONSE", "Resposta vazia da API");
+    }
+
     /// <summary>POST com body JSON, retornando o conteúdo de "data".</summary>
     public async Task<TResponse> PostAsync<TResponse>(string path, object? body, CancellationToken ct = default)
     {

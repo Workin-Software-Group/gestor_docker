@@ -18,9 +18,11 @@
                                Variant="Variant.Outlined" Dense="true" Clearable="true">
                         <MudSelectItem T="string?" Value="@null">Todos</MudSelectItem>
                         <MudSelectItem T="string?" Value="@("PAGAMENTO")">Pagamento</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@("LIBERACAO")">Liberação</MudSelectItem>
                         <MudSelectItem T="string?" Value="@("REEMBOLSO")">Reembolso</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@("REPASSE")">Repasse</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("SAQUE")">Saque</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("TAXA_PLATAFORMA")">Taxa da plataforma</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("CASHBACK")">Cashback</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("ESTORNO")">Estorno</MudSelectItem>
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="6" md="3">
@@ -28,10 +30,11 @@
                                ValueChanged="@(v => _filter.Status = v)"
                                Variant="Variant.Outlined" Dense="true" Clearable="true">
                         <MudSelectItem T="string?" Value="@null">Todos</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("PENDENTE")">Pendente</MudSelectItem>
                         <MudSelectItem T="string?" Value="@("RETIDO")">Retido</MudSelectItem>
                         <MudSelectItem T="string?" Value="@("LIBERADO")">Liberado</MudSelectItem>
                         <MudSelectItem T="string?" Value="@("REEMBOLSADO")">Reembolsado</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@("FALHA")">Falha</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("FALHOU")">Falhou</MudSelectItem>
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="12" md="6" Class="d-flex justify-end">
@@ -153,10 +156,11 @@
 
     private static Color StatusColor(string s) => s switch
     {
+        "PENDENTE" => Color.Default,
         "RETIDO" => Color.Warning,
         "LIBERADO" => Color.Success,
         "REEMBOLSADO" => Color.Info,
-        "FALHA" => Color.Error,
+        "FALHOU" => Color.Error,
         _ => Color.Default,
     };
 

@@ -7,8 +7,10 @@ using WorkinGestor.Application.Categories;
 using WorkinGestor.Application.Disputes;
 using WorkinGestor.Application.Kyc;
 using WorkinGestor.Application.Metrics;
+using WorkinGestor.Application.Notifications;
 using WorkinGestor.Application.Orders;
 using WorkinGestor.Application.Portfolio;
+using WorkinGestor.Application.Profile;
 using WorkinGestor.Application.Proposals;
 using WorkinGestor.Application.Providers;
 using WorkinGestor.Application.Reviews;
@@ -24,8 +26,10 @@ using WorkinGestor.Infrastructure.Categories;
 using WorkinGestor.Infrastructure.Disputes;
 using WorkinGestor.Infrastructure.Kyc;
 using WorkinGestor.Infrastructure.Metrics;
+using WorkinGestor.Infrastructure.Notifications;
 using WorkinGestor.Infrastructure.Orders;
 using WorkinGestor.Infrastructure.Portfolio;
+using WorkinGestor.Infrastructure.Profile;
 using WorkinGestor.Infrastructure.Proposals;
 using WorkinGestor.Infrastructure.Providers;
 using WorkinGestor.Infrastructure.Reviews;
@@ -68,6 +72,7 @@ public static class DependencyInjection
 
         // Serviços de domínio
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IProfileService, ProfileService>();
         services.AddScoped<IMetricsService, MetricsService>();
         services.AddScoped<IUserAdminService, UserAdminService>();
         services.AddScoped<IKycService, KycService>();
@@ -76,6 +81,7 @@ public static class DependencyInjection
         services.AddScoped<IOrderAdminService, OrderAdminService>();
         services.AddScoped<ITransactionAdminService, TransactionAdminService>();
         services.AddScoped<ICategoryService, CategoryService>();
+        services.AddScoped<INotificationService, NotificationService>();
 
         // Serviços da área do prestador
         services.AddScoped<IProviderProfileService, ProviderProfileService>();

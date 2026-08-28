@@ -18,6 +18,12 @@ internal sealed class ProviderOrdersService : IProviderOrdersService
         return _api.GetPagedAsync<ProviderOrderItem>("orders?" + string.Join("&", query), ct);
     }
 
+    public Task ScheduleAsync(string orderId, DateTime dataAgendada, CancellationToken ct = default)
+        => _api.PatchAsync<object>($"orders/{Uri.EscapeDataString(orderId)}/schedule", new
+        {
+            data_agendada = dataAgendada.ToString("yyyy-MM-ddTHH:mm:ss"),
+        }, ct);
+
     public Task StartAsync(string orderId, CancellationToken ct = default)
         => _api.PatchAsync<object>($"orders/{Uri.EscapeDataString(orderId)}/start", null, ct);
 

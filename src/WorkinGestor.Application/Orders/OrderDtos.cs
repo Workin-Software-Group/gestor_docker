@@ -20,11 +20,17 @@ public sealed class OrderListFilter
     public string? Cursor { get; set; }
 }
 
-/// <summary>Status válidos de OS, ordenados pelo fluxo natural.</summary>
+/// <summary>
+/// Status válidos de OS (CHECK constraint da tabela ordens_servico), ordenados pelo fluxo natural:
+/// AGUARDANDO_PAGAMENTO → AGENDADO → EM_ANDAMENTO → CONCLUIDO → FINALIZADO (ou CANCELADO/EM_DISPUTA).
+/// </summary>
 public static class OrderStatuses
 {
     public const string AguardandoPagamento = "AGUARDANDO_PAGAMENTO";
-    public const string EmExecucao = "EM_EXECUCAO";
+    public const string Agendado = "AGENDADO";
+    public const string EmAndamento = "EM_ANDAMENTO";
+    public const string Concluido = "CONCLUIDO";
     public const string Finalizado = "FINALIZADO";
     public const string Cancelado = "CANCELADO";
+    public const string EmDisputa = "EM_DISPUTA";
 }

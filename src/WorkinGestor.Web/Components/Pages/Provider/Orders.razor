@@ -21,10 +21,11 @@
                                Variant="Variant.Outlined" Dense="true" Clearable="true">
                         <MudSelectItem T="string?" Value="@null">Todas</MudSelectItem>
                         <MudSelectItem T="string?" Value="@("AGUARDANDO_PAGAMENTO")">Aguardando pagamento</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@("AGUARDANDO_INICIO")">Aguardando início</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@("EM_EXECUCAO")">Em execução</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@("CONCLUIDO_AGUARDA_APROVACAO")">Aguardando aprovação</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("AGENDADO")">Agendadas</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("EM_ANDAMENTO")">Em andamento</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("CONCLUIDO")">Aguardando aprovação</MudSelectItem>
                         <MudSelectItem T="string?" Value="@("FINALIZADO")">Finalizadas</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("EM_DISPUTA")">Em disputa</MudSelectItem>
                         <MudSelectItem T="string?" Value="@("CANCELADO")">Canceladas</MudSelectItem>
                     </MudSelect>
                 </MudItem>
@@ -70,6 +71,14 @@
                         <MudTd DataLabel="Agendado">@(row.DataAgendada?.ToString("dd/MM/yyyy HH:mm") ?? "—")</MudTd>
                         <MudTd DataLabel="Criado em">@(row.CriadoEm?.ToString("dd/MM/yyyy") ?? "—")</MudTd>
                         <MudTd DataLabel="Ações" Style="text-align:right;">
+                            @if (CanSchedule(row.Status))
+                            {
+                                <MudButton Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined"
+                                           StartIcon="@Icons.Material.Filled.EventAvailable"
+                                           OnClick="@(() => ScheduleAsync(row))">
+                                    Agendar
+                                </MudButton>
+                            }
                             @if (CanStart(row.Status))
                             {
                                 <MudButton Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined"
@@ -162,11 +171,32 @@
         await LoadAsync(reset: false);
     }
 
+    private static bool CanSchedule(string s) =>
+        s == "AGUARDANDO_PAGAMENTO";
+
     private static bool CanStart(string s) =>
-        s == "AGUARDANDO_INICIO" || s == "AGUARDANDO_PAGAMENTO";
+        s == "AGENDADO";
 
     private static bool CanComplete(string s) =>
-        s == "EM_EXECUCAO";
+        s == "EM_ANDAMENTO";
+
+    private async Task ScheduleAsync(ProviderOrderItem order)
+    {
+        var dialog = await DialogService.ShowAsync<ScheduleOrderDialog>(
+            "Agendar OS", new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not ScheduleOrderDialog.Result data) return;
+
+        try
+        {
+            await OrdersService.ScheduleAsync(order.Id, data.DataAgendada);
+            order.Status = "AGENDADO";
+            order.DataAgendada = data.DataAgendada;
+            Snackbar.Add("OS agendada.", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+    }
 
     private async Task StartAsync(ProviderOrderItem order)
     {
@@ -183,7 +213,7 @@
         try
         {
             await OrdersService.StartAsync(order.Id);
-            order.Status = "EM_EXECUCAO";
+            order.Status = "EM_ANDAMENTO";
             order.DataInicio = DateTime.UtcNow;
             Snackbar.Add("OS iniciada.", Severity.Success);
         }
@@ -207,7 +237,7 @@
         try
         {
             await OrdersService.CompleteAsync(order.Id);
-            order.Status = "CONCLUIDO_AGUARDA_APROVACAO";
+            order.Status = "CONCLUIDO";
             order.DataFim = DateTime.UtcNow;
             Snackbar.Add("OS marcada como concluída.", Severity.Success);
         }
@@ -218,10 +248,11 @@
     private static Color StatusColor(string s) => s switch
     {
         "AGUARDANDO_PAGAMENTO" => Color.Warning,
-        "AGUARDANDO_INICIO" => Color.Warning,
-        "EM_EXECUCAO" => Color.Info,
-        "CONCLUIDO_AGUARDA_APROVACAO" => Color.Info,
+        "AGENDADO" => Color.Warning,
+        "EM_ANDAMENTO" => Color.Info,
+        "CONCLUIDO" => Color.Info,
         "FINALIZADO" => Color.Success,
+        "EM_DISPUTA" => Color.Error,
         "CANCELADO" => Color.Default,
         _ => Color.Default,
     };
@@ -229,10 +260,11 @@
     private static string StatusLabel(string s) => s switch
     {
         "AGUARDANDO_PAGAMENTO" => "Aguardando pgto.",
-        "AGUARDANDO_INICIO" => "Aguardando início",
-        "EM_EXECUCAO" => "Em execução",
-        "CONCLUIDO_AGUARDA_APROVACAO" => "Aguardando aprovação",
+        "AGENDADO" => "Agendado",
+        "EM_ANDAMENTO" => "Em andamento",
+        "CONCLUIDO" => "Aguardando aprovação",
         "FINALIZADO" => "Finalizado",
+        "EM_DISPUTA" => "Em disputa",
         "CANCELADO" => "Cancelado",
         _ => s,
     };

@@ -1,0 +1,52 @@
+@namespace WorkinGestor.Web.Components
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-3">
+            Escolha a data e o horário combinados com o cliente pra realizar o serviço.
+        </MudText>
+
+        <MudDatePicker @bind-Date="_data" Label="Data" Variant="Variant.Outlined" Class="mb-3" Required="true" />
+        <MudTimePicker @bind-Time="_hora" Label="Hora" Variant="Variant.Outlined" Class="mb-3" />
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Confirm">Agendar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    public record Result(DateTime DataAgendada);
+
+    private DateTime? _data = DateTime.Today;
+    private TimeSpan? _hora = new TimeSpan(9, 0, 0);
+    private string? _error;
+
+    private void Confirm()
+    {
+        _error = null;
+        if (_data is null)
+        {
+            _error = "Informe a data.";
+            return;
+        }
+
+        var dataAgendada = _data.Value.Date + (_hora ?? TimeSpan.Zero);
+        if (dataAgendada < DateTime.Now)
+        {
+            _error = "A data agendada precisa ser no futuro.";
+            return;
+        }
+
+        MudDialog.Close(DialogResult.Ok(new Result(dataAgendada)));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

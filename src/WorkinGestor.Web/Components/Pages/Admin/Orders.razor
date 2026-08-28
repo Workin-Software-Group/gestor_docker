@@ -18,8 +18,11 @@
                                Variant="Variant.Outlined" Dense="true" Clearable="true">
                         <MudSelectItem T="string?" Value="@null">Todos</MudSelectItem>
                         <MudSelectItem T="string?" Value="@OrderStatuses.AguardandoPagamento">Aguardando pagamento</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@OrderStatuses.EmExecucao">Em execução</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@OrderStatuses.Agendado">Agendado</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@OrderStatuses.EmAndamento">Em andamento</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@OrderStatuses.Concluido">Concluído (aguarda aprovação)</MudSelectItem>
                         <MudSelectItem T="string?" Value="@OrderStatuses.Finalizado">Finalizado</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@OrderStatuses.EmDisputa">Em disputa</MudSelectItem>
                         <MudSelectItem T="string?" Value="@OrderStatuses.Cancelado">Cancelado</MudSelectItem>
                     </MudSelect>
                 </MudItem>
@@ -149,8 +152,11 @@
     private static Color StatusColor(string s) => s switch
     {
         OrderStatuses.AguardandoPagamento => Color.Warning,
-        OrderStatuses.EmExecucao => Color.Info,
+        OrderStatuses.Agendado => Color.Warning,
+        OrderStatuses.EmAndamento => Color.Info,
+        OrderStatuses.Concluido => Color.Info,
         OrderStatuses.Finalizado => Color.Success,
+        OrderStatuses.EmDisputa => Color.Error,
         OrderStatuses.Cancelado => Color.Default,
         _ => Color.Default,
     };
@@ -158,8 +164,11 @@
     private static string StatusLabel(string s) => s switch
     {
         OrderStatuses.AguardandoPagamento => "Aguardando pgto.",
-        OrderStatuses.EmExecucao => "Em execução",
+        OrderStatuses.Agendado => "Agendado",
+        OrderStatuses.EmAndamento => "Em andamento",
+        OrderStatuses.Concluido => "Aguardando aprovação",
         OrderStatuses.Finalizado => "Finalizado",
+        OrderStatuses.EmDisputa => "Em disputa",
         OrderStatuses.Cancelado => "Cancelado",
         _ => s,
     };

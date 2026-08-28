@@ -1,0 +1,321 @@
+@page "/perfil"
+@inject IProfileService ProfileService
+@inject ISnackbar Snackbar
+
+<PageTitle>Meu Perfil · Workin Gestor</PageTitle>
+
+<AuthorizeView>
+    <Authorized Context="auth">
+        <MudText Typo="Typo.h4" Class="mb-2">Meu Perfil</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
+            Gerencie seus dados pessoais e configurações de segurança.
+        </MudText>
+
+        @if (_profile is null && _loadError is null)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+        else if (_loadError is not null)
+        {
+            <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
+        }
+        else if (_profile is not null)
+        {
+            <MudGrid Spacing="3">
+                <MudItem xs="12" md="7">
+                    <MudPaper Elevation="2" Class="pa-4 mb-3">
+                        <MudText Typo="Typo.h6" Class="mb-3">Dados pessoais</MudText>
+
+                        <MudTextField @bind-Value="_form.Nome" Label="Nome completo"
+                                      Variant="Variant.Outlined" MaxLength="200"
+                                      Required="true" Class="mb-3" />
+
+                        <MudTextField Value="@_profile.Email" Label="E-mail"
+                                      Variant="Variant.Outlined" ReadOnly="true"
+                                      HelperText="O e-mail não pode ser alterado por aqui."
+                                      Class="mb-3" />
+
+                        <MudTextField @bind-Value="_form.Telefone" Label="Telefone"
+                                      Variant="Variant.Outlined" MaxLength="20"
+                                      Placeholder="(00) 00000-0000" Class="mb-3" />
+
+                        <MudTextField @bind-Value="_form.FotoPerfil"
+                                      Label="URL da foto de perfil"
+                                      Variant="Variant.Outlined" MaxLength="500"
+                                      Placeholder="https://..."
+                                      HelperText="Cole a URL de uma imagem."
+                                      Class="mb-4" />
+
+                        @if (!string.IsNullOrWhiteSpace(_form.FotoPerfil))
+                        {
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-1">Pré-visualização:</MudText>
+                            <MudAvatar Size="Size.Large" Class="mb-3">
+                                <img src="@_form.FotoPerfil" style="width:100%;height:100%;object-fit:cover;"
+                                     onerror="this.style.display='none'" />
+                            </MudAvatar>
+                        }
+
+                        <div class="d-flex justify-end">
+                            <MudButton Variant="Variant.Outlined" OnClick="@ResetForm"
+                                       Disabled="@_savingProfile" Class="me-2">
+                                Descartar
+                            </MudButton>
+                            <MudButton Color="Color.Primary" Variant="Variant.Filled"
+                                       OnClick="@SaveProfileAsync"
+                                       Disabled="@(_savingProfile || !HasProfileChanges())">
+                                @(_savingProfile ? "Salvando..." : "Salvar alterações")
+                            </MudButton>
+                        </div>
+                    </MudPaper>
+
+                    <MudPaper Elevation="2" Class="pa-4">
+                        <MudText Typo="Typo.h6" Class="mb-3">Alterar senha</MudText>
+
+                        <MudTextField @bind-Value="_passSenhaAtual" Label="Senha atual"
+                                      Variant="Variant.Outlined"
+                                      InputType="@(_showAtual ? InputType.Text : InputType.Password)"
+                                      Adornment="Adornment.End"
+                                      AdornmentIcon="@(_showAtual ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                      OnAdornmentClick="@(() => _showAtual = !_showAtual)"
+                                      MaxLength="100" Class="mb-3" />
+
+                        <MudTextField @bind-Value="_passNova" Label="Nova senha"
+                                      Variant="Variant.Outlined"
+                                      InputType="@(_showNova ? InputType.Text : InputType.Password)"
+                                      Adornment="Adornment.End"
+                                      AdornmentIcon="@(_showNova ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                      OnAdornmentClick="@(() => _showNova = !_showNova)"
+                                      MaxLength="100"
+                                      HelperText="Mínimo 8 caracteres, com letras e números."
+                                      Error="@(_passAttempted && !IsStrong(_passNova))"
+                                      ErrorText="Senha fraca."
+                                      Class="mb-3" />
+
+                        <MudTextField @bind-Value="_passConfirma" Label="Confirmar nova senha"
+                                      Variant="Variant.Outlined"
+                                      InputType="@(_showConfirma ? InputType.Text : InputType.Password)"
+                                      Adornment="Adornment.End"
+                                      AdornmentIcon="@(_showConfirma ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                      OnAdornmentClick="@(() => _showConfirma = !_showConfirma)"
+                                      MaxLength="100"
+                                      Error="@(_passAttempted && _passNova != _passConfirma)"
+                                      ErrorText="As senhas não conferem."
+                                      Class="mb-4" />
+
+                        <div class="d-flex justify-end">
+                            <MudButton Color="Color.Primary" Variant="Variant.Filled"
+                                       OnClick="@ChangePasswordAsync"
+                                       Disabled="@(_savingPassword || string.IsNullOrEmpty(_passSenhaAtual) || string.IsNullOrEmpty(_passNova))">
+                                @(_savingPassword ? "Alterando..." : "Alterar senha")
+                            </MudButton>
+                        </div>
+                    </MudPaper>
+                </MudItem>
+
+                <MudItem xs="12" md="5">
+                    <MudPaper Elevation="2" Class="pa-4">
+                        <MudText Typo="Typo.h6" Class="mb-3">Informações da conta</MudText>
+
+                        <MudList T="string" Dense="true">
+                            <MudListItem T="string">
+                                <div>
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Tipo de usuário</MudText>
+                                    <div class="d-flex align-center" style="gap:8px;">
+                                        <MudChip T="string" Size="Size.Small" Color="@TipoColor(_profile.TipoUsuario)" Variant="Variant.Outlined">
+                                            @_profile.TipoUsuario
+                                        </MudChip>
+                                        @if (_isAdmin)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Filled">ADMIN</MudChip>
+                                        }
+                                    </div>
+                                </div>
+                            </MudListItem>
+
+                            <MudDivider Class="my-2" />
+
+                            <MudListItem T="string">
+                                <div>
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Status da conta</MudText>
+                                    <div class="d-flex align-center" style="gap:8px;">
+                                        <MudChip T="string" Size="Size.Small"
+                                                 Color="@(_profile.IsAtivo ? Color.Success : Color.Default)"
+                                                 Variant="Variant.Filled">
+                                            @(_profile.IsAtivo ? "Ativa" : "Inativa")
+                                        </MudChip>
+                                        @if (_profile.IsVerificado)
+                                        {
+                                            <MudTooltip Text="Conta verificada (KYC aprovado)">
+                                                <MudIcon Icon="@Icons.Material.Filled.Verified" Color="Color.Success" Size="Size.Small" />
+                                            </MudTooltip>
+                                        }
+                                    </div>
+                                </div>
+                            </MudListItem>
+
+                            <MudDivider Class="my-2" />
+
+                            <MudListItem T="string">
+                                <div>
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Membro desde</MudText>
+                                    <MudText Typo="Typo.body2">
+                                        @(_profile.CriadoEm?.ToString("dd 'de' MMMM 'de' yyyy",
+                                            System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) ?? "—")
+                                    </MudText>
+                                </div>
+                            </MudListItem>
+
+                            <MudDivider Class="my-2" />
+
+                            <MudListItem T="string">
+                                <div>
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Último login</MudText>
+                                    <MudText Typo="Typo.body2">
+                                        @(_profile.UltimoLogin?.ToString("dd/MM/yyyy HH:mm") ?? "—")
+                                    </MudText>
+                                </div>
+                            </MudListItem>
+
+                            <MudDivider Class="my-2" />
+
+                            <MudListItem T="string">
+                                <div>
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">ID do usuário</MudText>
+                                    <MudText Typo="Typo.body2" Style="font-family: monospace; font-size: 0.85em;">
+                                        @_profile.Id
+                                    </MudText>
+                                </div>
+                            </MudListItem>
+                        </MudList>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+        }
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthStateTask { get; set; }
+
+    private MyProfile? _profile;
+    private string? _loadError;
+    private bool _isAdmin;
+
+    private ProfileFormData _form = new();
+    private bool _savingProfile;
+
+    private string _passSenhaAtual = string.Empty;
+    private string _passNova = string.Empty;
+    private string _passConfirma = string.Empty;
+    private bool _showAtual, _showNova, _showConfirma;
+    private bool _passAttempted;
+    private bool _savingPassword;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthStateTask is not null)
+        {
+            var state = await AuthStateTask;
+            _isAdmin = state.User.IsInRole("Admin");
+        }
+
+        try
+        {
+            _profile = await ProfileService.GetMeAsync();
+            ResetForm();
+        }
+        catch (Exception ex) { _loadError = ex.Message; }
+    }
+
+    private void ResetForm()
+    {
+        if (_profile is null) return;
+        _form = new ProfileFormData
+        {
+            Nome = _profile.Nome,
+            Telefone = _profile.Telefone ?? string.Empty,
+            FotoPerfil = _profile.FotoPerfil ?? string.Empty,
+        };
+    }
+
+    private bool HasProfileChanges()
+    {
+        if (_profile is null) return false;
+        return _form.Nome != _profile.Nome
+            || _form.Telefone != (_profile.Telefone ?? string.Empty)
+            || _form.FotoPerfil != (_profile.FotoPerfil ?? string.Empty);
+    }
+
+    private async Task SaveProfileAsync()
+    {
+        if (_profile is null) return;
+        if (string.IsNullOrWhiteSpace(_form.Nome))
+        {
+            Snackbar.Add("O nome não pode ficar vazio.", Severity.Error);
+            return;
+        }
+
+        _savingProfile = true;
+        try
+        {
+            string? nome = _form.Nome != _profile.Nome ? _form.Nome.Trim() : null;
+            string? tel = _form.Telefone != (_profile.Telefone ?? string.Empty)
+                ? (string.IsNullOrWhiteSpace(_form.Telefone) ? "" : _form.Telefone.Trim())
+                : null;
+            string? foto = _form.FotoPerfil != (_profile.FotoPerfil ?? string.Empty)
+                ? (string.IsNullOrWhiteSpace(_form.FotoPerfil) ? "" : _form.FotoPerfil.Trim())
+                : null;
+
+            _profile = await ProfileService.UpdateMeAsync(nome, tel, foto);
+            ResetForm();
+            Snackbar.Add("Perfil atualizado.", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+        finally { _savingProfile = false; }
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        _passAttempted = true;
+
+        if (string.IsNullOrEmpty(_passSenhaAtual)) { Snackbar.Add("Informe a senha atual.", Severity.Error); return; }
+        if (!IsStrong(_passNova)) { Snackbar.Add("Senha fraca.", Severity.Error); return; }
+        if (_passNova != _passConfirma) { Snackbar.Add("As senhas não conferem.", Severity.Error); return; }
+        if (_passSenhaAtual == _passNova) { Snackbar.Add("Nova senha igual à atual.", Severity.Warning); return; }
+
+        _savingPassword = true;
+        try
+        {
+            await ProfileService.ChangePasswordAsync(_passSenhaAtual, _passNova);
+            _passSenhaAtual = _passNova = _passConfirma = string.Empty;
+            _passAttempted = false;
+            Snackbar.Add("Senha alterada. Use a nova senha no próximo login.", Severity.Success);
+        }
+        catch (ApiException ex) when (ex.Code == "WRONG_PASSWORD")
+        {
+            Snackbar.Add("Senha atual incorreta.", Severity.Error);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+        finally { _savingPassword = false; }
+    }
+
+    private static bool IsStrong(string s) =>
+        !string.IsNullOrEmpty(s) && s.Length >= 8 && s.Any(char.IsLetter) && s.Any(char.IsDigit);
+
+    private static Color TipoColor(string tipo) => tipo switch
+    {
+        "CLIENTE" => Color.Info,
+        "PRESTADOR" => Color.Secondary,
+        "AMBOS" => Color.Tertiary,
+        _ => Color.Default,
+    };
+
+    private sealed class ProfileFormData
+    {
+        public string Nome { get; set; } = string.Empty;
+        public string Telefone { get; set; } = string.Empty;
+        public string FotoPerfil { get; set; } = string.Empty;
+    }
+}

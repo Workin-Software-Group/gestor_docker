@@ -1,132 +1,332 @@
 @page "/login"
 @layout LoginLayout
-@using System.ComponentModel.DataAnnotations
-@inject WorkinAuthStateProvider AuthStateProvider
-@inject NavigationManager Navigation
+@inject WorkinAuthStateProvider AuthProvider
+@inject NavigationManager Nav
 @inject ISnackbar Snackbar
+@inject IDialogService DialogService
 
-<PageTitle>Entrar · Workin Gestor</PageTitle>
+<PageTitle>Login · Workin Gestor</PageTitle>
 
-<MudContainer MaxWidth="MaxWidth.ExtraSmall" Class="d-flex align-center" Style="min-height: 100vh;">
-    <MudPaper Elevation="3" Class="pa-8 mt-8" Style="width: 100%;">
-        <div class="d-flex justify-center mb-6">
-            <MudIcon Icon="@Icons.Material.Filled.HomeRepairService" Color="Color.Primary"
-                     Style="font-size: 4rem;" />
+<div class="login-wrapper">
+    <!-- Painel esquerdo: branding (oculto em mobile) -->
+    <div class="login-brand d-none d-md-flex">
+        <div class="brand-content">
+            <img src="img/workin-logo.png" alt="Workin" class="brand-logo-full" />
+
+            <p class="brand-tagline">Conectando profissionais e clientes em poucos toques.</p>
+
+            <div class="brand-features">
+                <div class="feature-item">
+                    <MudIcon Icon="@Icons.Material.Filled.Security" Color="Color.Inherit" />
+                    <span>Plataforma segura com KYC verificado</span>
+                </div>
+                <div class="feature-item">
+                    <MudIcon Icon="@Icons.Material.Filled.Bolt" Color="Color.Inherit" />
+                    <span>Gestão completa em tempo real</span>
+                </div>
+                <div class="feature-item">
+                    <MudIcon Icon="@Icons.Material.Filled.Insights" Color="Color.Inherit" />
+                    <span>Métricas e relatórios integrados</span>
+                </div>
+            </div>
+
+            <div class="brand-footer">
+                <small>© 2026 Workin · TCC FHO</small>
+            </div>
         </div>
+    </div>
 
-        <MudText Typo="Typo.h4" Align="Align.Center" Class="mb-2">Workin Gestor</MudText>
-        <MudText Typo="Typo.body2" Align="Align.Center" Class="mb-6 mud-text-secondary">
-            Painel administrativo da plataforma
-        </MudText>
+    <!-- Painel direito: formulário -->
+    <div class="login-form-side">
+        <div class="login-card">
+            <!-- Logo só no mobile -->
+            <div class="d-flex d-md-none justify-center mb-4">
+                <img src="img/workin-logo.png" alt="Workin" style="max-width: 200px; height: auto;" />
+            </div>
 
-        <EditForm Model="@_model" OnValidSubmit="@HandleLogin">
-            <DataAnnotationsValidator />
+            <h2 class="login-title">Bem-vindo de volta</h2>
+            <p class="login-subtitle">Entre com suas credenciais para acessar o painel</p>
 
-            <MudTextField @bind-Value="_model.Email"
+            <MudTextField @bind-Value="_email"
                           Label="E-mail"
                           Variant="Variant.Outlined"
                           InputType="InputType.Email"
-                          For="@(() => _model.Email)"
-                          Disabled="@_isLoading"
-                          Class="mb-3" />
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.AlternateEmail"
+                          Required="true"
+                          Class="mb-3"
+                          OnKeyUp="@HandleKeyUp" />
 
-            <MudTextField @bind-Value="_model.Senha"
+            <MudTextField @bind-Value="_senha"
                           Label="Senha"
                           Variant="Variant.Outlined"
-                          InputType="InputType.Password"
-                          For="@(() => _model.Senha)"
-                          Disabled="@_isLoading"
-                          Class="mb-4" />
+                          InputType="@(_showPass ? InputType.Text : InputType.Password)"
+                          Adornment="Adornment.End"
+                          AdornmentIcon="@(_showPass ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                          OnAdornmentClick="@(() => _showPass = !_showPass)"
+                          Required="true"
+                          Class="mb-2"
+                          OnKeyUp="@HandleKeyUp" />
 
-            @if (!string.IsNullOrEmpty(_errorMessage))
+            <div class="d-flex justify-end mb-4">
+                <MudLink Href="#" Underline="Underline.Hover" Typo="Typo.caption"
+                         OnClick="@OpenForgotPasswordAsync">
+                    Esqueci minha senha
+                </MudLink>
+            </div>
+
+            @if (_error is not null)
             {
-                <MudAlert Severity="Severity.Error" Class="mb-4" Dense="true">
-                    @_errorMessage
-                </MudAlert>
+                <MudAlert Severity="Severity.Error" Class="mb-3" Dense="true">@_error</MudAlert>
             }
 
-            <MudButton ButtonType="ButtonType.Submit"
-                       Variant="Variant.Filled"
-                       Color="Color.Primary"
-                       Size="Size.Large"
-                       FullWidth="true"
-                       Disabled="@_isLoading">
-                @if (_isLoading)
+            <button class="login-submit-btn" @onclick="@SubmitAsync" disabled="@_loading" type="button">
+                @if (_loading)
                 {
-                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
-                    <MudText Class="ms-2">Entrando...</MudText>
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Color="Color.Inherit" />
+                    <span class="ml-2">Entrando...</span>
                 }
                 else
                 {
-                    <MudText>Entrar</MudText>
+                    <span>Entrar</span>
+                    <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" Class="ml-2" />
                 }
-            </MudButton>
-        </EditForm>
+            </button>
 
-        <MudText Typo="Typo.caption" Align="Align.Center" Class="mt-6 mud-text-secondary d-block">
-            Apenas administradores e prestadores cadastrados podem acessar este painel.
-        </MudText>
-    </MudPaper>
-</MudContainer>
+            <p class="login-footer-text mt-4">
+                Precisa de ajuda? <a href="mailto:suporte@workin.com">Contate o suporte</a>
+            </p>
+        </div>
+    </div>
+</div>
+
+<style>
+    .login-wrapper {
+        display: flex;
+        min-height: 100vh;
+        width: 100%;
+    }
+
+    .login-brand {
+        flex: 1;
+        background: linear-gradient(135deg, #5E35B1 0%, #9C27B0 100%);
+        color: white;
+        padding: 3rem;
+        position: relative;
+        overflow: hidden;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .login-brand::before {
+        content: "";
+        position: absolute;
+        top: -50%;
+        right: -20%;
+        width: 600px;
+        height: 600px;
+        background: radial-gradient(circle, rgba(255,255,255,0.10) 0%, transparent 70%);
+        border-radius: 50%;
+    }
+
+    .login-brand::after {
+        content: "";
+        position: absolute;
+        bottom: -30%;
+        left: -10%;
+        width: 400px;
+        height: 400px;
+        background: radial-gradient(circle, rgba(255,255,255,0.08) 0%, transparent 70%);
+        border-radius: 50%;
+    }
+
+    .brand-content {
+        position: relative;
+        z-index: 1;
+        max-width: 500px;
+    }
+
+    .brand-logo-full {
+        max-width: 100%;
+        width: 360px;
+        height: auto;
+        background: white;
+        padding: 24px 32px;
+        border-radius: 20px;
+        margin-bottom: 2rem;
+        box-shadow: 0 16px 40px rgba(0,0,0,0.25);
+    }
+
+    .brand-tagline {
+        font-size: 1.2rem;
+        opacity: 0.95;
+        margin-bottom: 3rem;
+        font-weight: 300;
+        line-height: 1.5;
+    }
+
+    .brand-features {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        margin-bottom: 3rem;
+    }
+
+    .feature-item {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        font-size: 0.95rem;
+        opacity: 0.95;
+    }
+
+    .brand-footer {
+        position: absolute;
+        bottom: 2rem;
+        opacity: 0.7;
+    }
+
+    .login-form-side {
+        flex: 1;
+        background: #F5F3F8;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2rem;
+    }
+
+    .login-card {
+        background: white;
+        padding: 3rem 2.5rem;
+        border-radius: 16px;
+        box-shadow: 0 8px 32px rgba(0,0,0,0.08);
+        width: 100%;
+        max-width: 440px;
+    }
+
+    .login-title {
+        font-size: 1.75rem;
+        font-weight: 600;
+        color: #1A1A1A;
+        margin: 0 0 0.25rem 0;
+    }
+
+    .login-subtitle {
+        color: #6B7280;
+        font-size: 0.95rem;
+        margin-bottom: 2rem;
+    }
+
+    .login-submit-btn {
+        width: 100%;
+        background: linear-gradient(135deg, #5E35B1 0%, #9C27B0 100%);
+        color: white;
+        border: none;
+        padding: 14px 24px;
+        font-size: 1rem;
+        font-weight: 600;
+        border-radius: 8px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s ease;
+        box-shadow: 0 4px 12px rgba(94, 53, 177, 0.35);
+    }
+
+    .login-submit-btn:hover:not(:disabled) {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 18px rgba(94, 53, 177, 0.45);
+    }
+
+    .login-submit-btn:active:not(:disabled) {
+        transform: translateY(0);
+    }
+
+    .login-submit-btn:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+    }
+
+    .login-footer-text {
+        text-align: center;
+        color: #6B7280;
+        font-size: 0.85rem;
+        margin: 0;
+    }
+
+    .login-footer-text a {
+        color: #7B1FA2;
+        text-decoration: none;
+        font-weight: 500;
+    }
+
+    .login-footer-text a:hover {
+        text-decoration: underline;
+    }
+
+    @@media (max-width: 768px) {
+        .login-card {
+            padding: 2rem 1.5rem;
+        }
+    }
+</style>
 
 @code {
-    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+    private string _email = string.Empty;
+    private string _senha = string.Empty;
+    private bool _showPass;
+    private bool _loading;
+    private string? _error;
 
-    private readonly LoginModel _model = new();
-    private bool _isLoading;
-    private string? _errorMessage;
-
-    private async Task HandleLogin()
+    private async Task HandleKeyUp(KeyboardEventArgs e)
     {
-        _isLoading = true;
-        _errorMessage = null;
+        if (e.Key == "Enter") await SubmitAsync();
+    }
 
-        try
+    private async Task OpenForgotPasswordAsync()
+    {
+        var dialog = await DialogService.ShowAsync<ForgotPasswordDialog>(
+            "Redefinir senha", new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+        var result = await dialog.Result;
+        if (result is not null && !result.Canceled)
         {
-            await AuthStateProvider.SignInAsync(_model.Email.Trim(), _model.Senha);
-
-            Snackbar.Add($"Bem-vindo, {_model.Email}!", Severity.Success);
-
-            var target = "/";
-            if (!string.IsNullOrEmpty(ReturnUrl))
-            {
-                var decoded = Uri.UnescapeDataString(ReturnUrl);
-                if (decoded.StartsWith('/') && !decoded.StartsWith("//"))
-                    target = decoded;
-            }
-            Navigation.NavigateTo(target, forceLoad: false);
-        }
-        catch (ApiException ex)
-        {
-            _errorMessage = ex.Code switch
-            {
-                "INVALID_CREDENTIALS" => "E-mail ou senha inválidos.",
-                "ACCOUNT_INACTIVE" => "Conta inativa. Procure o suporte.",
-                _ => ex.Message,
-            };
-        }
-        catch (HttpRequestException)
-        {
-            _errorMessage = "Não foi possível conectar à API. Verifique se o backend está rodando em localhost:8000.";
-        }
-        catch (Exception ex)
-        {
-            _errorMessage = $"Erro inesperado: {ex.Message}";
-        }
-        finally
-        {
-            _isLoading = false;
+            Snackbar.Add("Senha redefinida com sucesso. Faça login com a nova senha.", Severity.Success);
         }
     }
 
-    private sealed class LoginModel
+    private async Task SubmitAsync()
     {
-        [Required(ErrorMessage = "Informe o e-mail.")]
-        [EmailAddress(ErrorMessage = "E-mail inválido.")]
-        public string Email { get; set; } = string.Empty;
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_email) || string.IsNullOrWhiteSpace(_senha))
+        {
+            _error = "Informe e-mail e senha.";
+            return;
+        }
 
-        [Required(ErrorMessage = "Informe a senha.")]
-        [MinLength(6, ErrorMessage = "Senha deve ter ao menos 6 caracteres.")]
-        public string Senha { get; set; } = string.Empty;
+        _loading = true;
+        try
+        {
+            await AuthProvider.SignInAsync(_email.Trim(), _senha);
+            Snackbar.Add($"Bem-vindo, {_email}!", Severity.Success);
+            Nav.NavigateTo("/", forceLoad: false);
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Code switch
+            {
+                "INVALID_CREDENTIALS" => "E-mail ou senha incorretos.",
+                "INACTIVE_ACCOUNT" => "Conta desativada. Contate o administrador.",
+                _ => ex.Message,
+            };
+        }
+        catch (Exception ex)
+        {
+            _error = $"Não foi possível conectar à API. {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
     }
 }
