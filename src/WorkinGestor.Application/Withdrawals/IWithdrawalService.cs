@@ -4,9 +4,14 @@ namespace WorkinGestor.Application.Withdrawals;
 
 public interface IWithdrawalService
 {
+    /// <summary>GET /admin/withdrawals — histórico completo, com filtro opcional por status.</summary>
+    Task<PagedResult<WithdrawalListItem>> ListAsync(WithdrawalListFilter filter, CancellationToken ct = default);
+
     /// <summary>
-    /// GET /admin/withdrawals/pending — lista saques pendentes (SOLICITADO ou EM_PROCESSAMENTO).
-    /// Nota: a API atual não expõe endpoint admin pra processar saques (apenas listar).
+    /// PATCH /admin/withdrawals/{id}/process — marca um saque como concluído (com código de
+    /// transferência) ou falho (com motivo — o valor é estornado automaticamente na carteira).
     /// </summary>
-    Task<PagedResult<WithdrawalListItem>> ListPendingAsync(WithdrawalListFilter filter, CancellationToken ct = default);
+    Task<WithdrawalListItem> ProcessAsync(
+        string withdrawalId, string status, string? codigoTransferencia, string? motivoFalha,
+        CancellationToken ct = default);
 }

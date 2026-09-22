@@ -58,6 +58,17 @@ button:focus-visible,
     box-shadow: 0 2px 8px rgba(var(--mud-palette-error-rgb), 0.25);
 }
 
+/* ---------- área principal do layout logado ----------
+   Antes usava a classe utilitária "pa-4" do MudBlazor, que aplica "padding: 16px !important"
+   nos 4 lados — isso zerava o padding-top que o MudBlazor calcula pra compensar o MudAppBar
+   fixo (var(--mud-appbar-height)), e o título de cada página renderizava por baixo da barra
+   roxa, cortado e ilegível. Aqui reaplicamos os mesmos 16px nas laterais/base e somamos a
+   altura da AppBar no topo. */
+.gestor-main-content {
+    padding: 16px;
+    padding-top: calc(var(--mud-appbar-height) + 16px);
+}
+
 /* ---------- cabeçalho de página (PageHeader.razor) — usado em toda tela ---------- */
 .page-header { margin-bottom: 1.75rem; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .page-title { font-size: 1.6rem; font-weight: 800; margin: 0 0 0.3rem; color: var(--mud-palette-text-primary); width: 100%; }

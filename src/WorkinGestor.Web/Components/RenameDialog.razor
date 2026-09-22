@@ -3,9 +3,10 @@
 <MudDialog>
     <DialogContent>
         <MudTextField @bind-Value="_value"
-                      Label="Novo nome"
+                      Label="@Label"
                       Variant="Variant.Outlined"
-                      MaxLength="100"
+                      MaxLength="200"
+                      Lines="@Lines"
                       Immediate="true"
                       AutoFocus="true"
                       OnKeyUp="@HandleKeyUp" />
@@ -13,7 +14,7 @@
     <DialogActions>
         <MudButton OnClick="Cancel">Cancelar</MudButton>
         <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Confirm"
-                   Disabled="@string.IsNullOrWhiteSpace(_value)">
+                   Disabled="@(Required && string.IsNullOrWhiteSpace(_value))">
             Salvar
         </MudButton>
     </DialogActions>
@@ -23,6 +24,9 @@
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
 
     [Parameter] public string InitialValue { get; set; } = string.Empty;
+    [Parameter] public string Label { get; set; } = "Novo nome";
+    [Parameter] public bool Required { get; set; } = true;
+    [Parameter] public int Lines { get; set; } = 1;
 
     private string _value = string.Empty;
 
@@ -33,13 +37,13 @@
 
     private void HandleKeyUp(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter") Confirm();
+        if (e.Key == "Enter" && Lines <= 1) Confirm();
         else if (e.Key == "Escape") Cancel();
     }
 
     private void Confirm()
     {
-        if (string.IsNullOrWhiteSpace(_value)) return;
+        if (Required && string.IsNullOrWhiteSpace(_value)) return;
         MudDialog.Close(DialogResult.Ok<string>(_value.Trim()));
     }
 

@@ -24,4 +24,16 @@ public sealed class DashboardMetrics
 
     [JsonPropertyName("kyc_pendentes")]
     public int KycPendentes { get; set; }
+
+    [JsonPropertyName("os_por_semana")]
+    public List<WeeklyCount> OsPorSemana { get; set; } = new();
+}
+
+public sealed class WeeklyCount
+{
+    [JsonPropertyName("semana")]
+    public DateTime Semana { get; set; }
+
+    [JsonPropertyName("quantidade")]
+    public int Quantidade { get; set; }
 }

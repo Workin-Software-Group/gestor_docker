@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet build *)",
+      "Bash(dotnet run *)",
+      "Bash(Start-Sleep -Seconds 5)",
+      "Bash(Get-Content 'C:\\\\Users\\\\joaon\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\C--Users-joaon-Desktop-TCC---2026-WorkinGestor\\\\58797daa-87f3-42e9-9e4a-ac7d102e872e\\\\tasks\\\\b42mxuvgn.output' -Tail 50)",
+      "Bash(curl -s -k https://localhost:7099)",
+      "Bash(curl -s -k https://localhost:7099/perfil)"
+    ]
+  }
+}

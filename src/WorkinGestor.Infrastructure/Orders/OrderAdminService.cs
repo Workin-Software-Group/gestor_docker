@@ -14,6 +14,8 @@ internal sealed class OrderAdminService : IOrderAdminService
         var query = new List<string> { $"limit={filter.Limit}" };
         if (!string.IsNullOrEmpty(filter.Status))
             query.Add($"status={Uri.EscapeDataString(filter.Status)}");
+        if (!string.IsNullOrWhiteSpace(filter.CodigoOs))
+            query.Add($"codigo_os={Uri.EscapeDataString(filter.CodigoOs.Trim())}");
         if (!string.IsNullOrEmpty(filter.Cursor))
             query.Add($"cursor={Uri.EscapeDataString(filter.Cursor)}");
 

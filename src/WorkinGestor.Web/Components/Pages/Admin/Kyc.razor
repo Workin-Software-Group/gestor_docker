@@ -41,16 +41,28 @@
                         <div class="kyc-attachments">
                             @if (!string.IsNullOrEmpty(item.DocumentoUrl))
                             {
-                                <a href="@item.DocumentoUrl" target="_blank" class="kyc-attachment-link">
-                                    <MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Small" />
-                                    Documento
+                                <a href="@item.DocumentoUrl" target="_blank" class="kyc-thumb"
+                                   title="Abrir documento em nova aba">
+                                    <img src="@item.DocumentoUrl" alt="Documento" loading="lazy"
+                                         onerror="this.closest('.kyc-thumb').classList.add('kyc-thumb-broken')" />
+                                    <span class="kyc-thumb-label">
+                                        <MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Small" />
+                                        Documento
+                                    </span>
+                                    <span class="kyc-thumb-broken-badge">Indisponível</span>
                                 </a>
                             }
                             @if (!string.IsNullOrEmpty(item.SelfieUrl))
                             {
-                                <a href="@item.SelfieUrl" target="_blank" class="kyc-attachment-link">
-                                    <MudIcon Icon="@Icons.Material.Filled.AccountBox" Size="Size.Small" />
-                                    Selfie
+                                <a href="@item.SelfieUrl" target="_blank" class="kyc-thumb"
+                                   title="Abrir selfie em nova aba">
+                                    <img src="@item.SelfieUrl" alt="Selfie" loading="lazy"
+                                         onerror="this.closest('.kyc-thumb').classList.add('kyc-thumb-broken')" />
+                                    <span class="kyc-thumb-label">
+                                        <MudIcon Icon="@Icons.Material.Filled.AccountBox" Size="Size.Small" />
+                                        Selfie
+                                    </span>
+                                    <span class="kyc-thumb-broken-badge">Indisponível</span>
                                 </a>
                             }
                         </div>
@@ -118,18 +130,49 @@
     .kyc-user { font-weight: 700; font-size: 0.92rem; color: var(--mud-palette-text-primary); }
     .kyc-date { font-size: 0.78rem; color: var(--mud-palette-text-secondary); }
 
-    .kyc-attachments { display: flex; gap: 0.6rem; flex-wrap: wrap; }
-    .kyc-attachment-link {
-        display: inline-flex; align-items: center; gap: 0.4rem;
-        font-size: 0.82rem; font-weight: 600;
-        color: var(--mud-palette-primary-darken);
-        background: rgba(var(--mud-palette-primary-rgb), 0.08);
-        border-radius: 999px;
-        padding: 0.4rem 0.9rem;
+    .kyc-attachments { display: flex; gap: 0.85rem; flex-wrap: wrap; }
+
+    /* Miniatura do anexo, com fallback visível quando a URL não carrega — antes o link
+       simplesmente abria uma aba em branco/erro, sem nenhum sinal prévio de que o arquivo
+       estava fora do ar (URLs antigas de teste apontando pra hosts que não existem mais). */
+    .kyc-thumb {
+        position: relative;
+        display: flex; flex-direction: column; align-items: center; gap: 0.4rem;
+        width: 96px;
         text-decoration: none;
-        transition: background-color .12s ease;
+        color: var(--mud-palette-text-secondary);
     }
-    .kyc-attachment-link:hover { background: rgba(var(--mud-palette-primary-rgb), 0.15); }
+    .kyc-thumb img {
+        width: 96px; height: 96px; object-fit: cover; border-radius: 10px;
+        border: 1px solid var(--mud-palette-lines-default);
+        background: rgba(20,10,30,0.04);
+        transition: border-color .12s ease;
+    }
+    .kyc-thumb:hover img { border-color: rgba(var(--mud-palette-primary-rgb), 0.5); }
+    .kyc-thumb-label {
+        display: flex; align-items: center; gap: 0.3rem;
+        font-size: 0.74rem; font-weight: 600;
+    }
+    .kyc-thumb-broken-badge { display: none; }
+
+    .kyc-thumb-broken { pointer-events: none; cursor: default; }
+    .kyc-thumb-broken img { visibility: hidden; }
+    .kyc-thumb-broken .kyc-thumb-label { visibility: hidden; }
+    .kyc-thumb-broken::before {
+        content: "";
+        position: absolute; top: 0; left: 0; width: 96px; height: 96px;
+        border-radius: 10px;
+        background: rgba(var(--mud-palette-error-rgb), 0.08);
+        border: 1px dashed rgba(var(--mud-palette-error-rgb), 0.4);
+    }
+    .kyc-thumb-broken .kyc-thumb-broken-badge {
+        display: inline-flex;
+        position: absolute; top: 38px; left: 50%; transform: translateX(-50%);
+        font-size: 0.68rem; font-weight: 700; white-space: nowrap;
+        color: var(--mud-palette-error-darken);
+        background: var(--mud-palette-surface);
+        padding: 2px 8px; border-radius: 999px;
+    }
 
     .kyc-actions { display: flex; gap: 0.6rem; margin-top: auto; padding-top: 0.25rem; }
 </style>

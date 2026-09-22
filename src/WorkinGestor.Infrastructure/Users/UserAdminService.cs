@@ -28,6 +28,9 @@ internal sealed class UserAdminService : IUserAdminService
         if (!string.IsNullOrEmpty(filter.TipoUsuario))
             query.Add($"tipo_usuario={Uri.EscapeDataString(filter.TipoUsuario)}");
 
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+            query.Add($"search={Uri.EscapeDataString(filter.Search.Trim())}");
+
         if (!string.IsNullOrEmpty(filter.Cursor))
             query.Add($"cursor={Uri.EscapeDataString(filter.Cursor)}");
 

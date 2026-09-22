@@ -1,4 +1,3 @@
-using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.Logging;
@@ -9,25 +8,23 @@ using WorkinGestor.Infrastructure.Api;
 namespace WorkinGestor.Infrastructure.Auth;
 
 /// <summary>
-/// Provedor de estado de autenticação — login único via POST /auth/login.
-/// Depois do login, faz probe em /admin/metrics pra detectar se é admin.
+/// Provedor de estado de autenticação do Gestor. O login (POST /auth/gestor/login) já
+/// garante no backend que só uma conta is_admin ativa chega aqui — não há mais probe
+/// client-side pra "descobrir" se o usuário é admin: se logou, é admin.
 /// </summary>
 public sealed class WorkinAuthStateProvider : AuthenticationStateProvider
 {
     private readonly IAuthService _authService;
     private readonly ITokenStorage _tokenStorage;
-    private readonly WorkinApiClient _api;
     private readonly ILogger<WorkinAuthStateProvider> _logger;
 
     public WorkinAuthStateProvider(
         IAuthService authService,
         ITokenStorage tokenStorage,
-        WorkinApiClient api,
         ILogger<WorkinAuthStateProvider> logger)
     {
         _authService = authService;
         _tokenStorage = tokenStorage;
-        _api = api;
         _logger = logger;
     }
 
@@ -36,12 +33,7 @@ public sealed class WorkinAuthStateProvider : AuthenticationStateProvider
         try
         {
             var usuario = await _tokenStorage.GetUsuarioAsync();
-            if (usuario is null)
-                return Anonymous();
-
-            // Re-probe admin a cada montagem (pode mudar entre sessões)
-            var isAdmin = await ProbeAdminAsync();
-            return new AuthenticationState(BuildPrincipal(usuario, isAdmin));
+            return usuario is null ? Anonymous() : new AuthenticationState(BuildPrincipal(usuario));
         }
         catch (InvalidOperationException)
         {
@@ -69,9 +61,8 @@ public sealed class WorkinAuthStateProvider : AuthenticationStateProvider
         var response = await _authService.LoginAsync(email, senha, ct);
         await _tokenStorage.SetAsync(response.AccessToken, response.RefreshToken, response.Usuario);
 
-        var isAdmin = await ProbeAdminAsync();
         NotifyAuthenticationStateChanged(Task.FromResult(
-            new AuthenticationState(BuildPrincipal(response.Usuario, isAdmin))));
+            new AuthenticationState(BuildPrincipal(response.Usuario))));
     }
 
     public async Task SignOutAsync(CancellationToken ct = default)
@@ -87,47 +78,28 @@ public sealed class WorkinAuthStateProvider : AuthenticationStateProvider
     }
 
     /// <summary>
-    /// Detecta se o usuário é admin chamando GET /admin/metrics.
-    /// 200 = admin. 403/401 = não-admin. Qualquer outro erro também é considerado não-admin.
+    /// Encerra a sessão localmente sem chamar /auth/logout — usado quando a API já
+    /// rejeitou o token (401/403), então não há sentido em tentar mais uma chamada
+    /// autenticada.
     /// </summary>
-    private async Task<bool> ProbeAdminAsync()
+    public async Task ForceSignOutAsync()
     {
-        try
-        {
-            await _api.GetAsync<object>("admin/metrics");
-            return true;
-        }
-        catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.Forbidden || ex.StatusCode == HttpStatusCode.Unauthorized)
-        {
-            return false;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Probe admin falhou");
-            return false;
-        }
+        await _tokenStorage.ClearAsync();
+        NotifyAuthenticationStateChanged(Task.FromResult(Anonymous()));
     }
 
     private static AuthenticationState Anonymous() =>
         new(new ClaimsPrincipal(new ClaimsIdentity()));
 
-    private static ClaimsPrincipal BuildPrincipal(UsuarioBasico u, bool isAdmin)
+    private static ClaimsPrincipal BuildPrincipal(UsuarioBasico u)
     {
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, u.Id),
             new(ClaimTypes.Name, u.Nome),
             new(ClaimTypes.Email, u.Email),
-            new("tipo_usuario", u.TipoUsuario),
+            new(ClaimTypes.Role, "Admin"),
         };
-
-        if (isAdmin)
-            claims.Add(new Claim(ClaimTypes.Role, "Admin"));
-
-        if (u.TipoUsuario == "PRESTADOR" || u.TipoUsuario == "AMBOS")
-            claims.Add(new Claim(ClaimTypes.Role, "Prestador"));
-        if (u.TipoUsuario == "CLIENTE" || u.TipoUsuario == "AMBOS")
-            claims.Add(new Claim(ClaimTypes.Role, "Cliente"));
 
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "Workin"));
     }

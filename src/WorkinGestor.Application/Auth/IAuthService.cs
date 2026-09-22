@@ -2,7 +2,7 @@ namespace WorkinGestor.Application.Auth;
 
 public interface IAuthService
 {
-    /// <summary>POST /auth/login — autentica usuário (cliente/prestador/admin).</summary>
+    /// <summary>POST /auth/gestor/login — login exclusivo do Gestor (só usuários is_admin ativos).</summary>
     Task<LoginResponse> LoginAsync(string email, string senha, CancellationToken ct = default);
 
     /// <summary>POST /auth/refresh — renova access token.</summary>

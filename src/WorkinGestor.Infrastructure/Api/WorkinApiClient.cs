@@ -32,6 +32,13 @@ public sealed class WorkinApiClient
     }
 
     /// <summary>
+    /// Disparado sempre que uma resposta 401/403 chega da API (token ausente, expirado,
+    /// revogado, ou de audience errada). O layout se inscreve nisso pra encerrar a sessão
+    /// local e mandar de volta pro login, sem precisar que cada tela trate o erro na mão.
+    /// </summary>
+    public event Action? OnUnauthorized;
+
+    /// <summary>
     /// Remove a "/" inicial do path se houver. HttpClient com BaseAddress trata paths que começam
     /// com "/" como absolutos a partir do host, descartando o /api/v1 do BaseAddress.
     /// </summary>
@@ -154,7 +161,7 @@ public sealed class WorkinApiClient
         return _http.SendAsync(request, ct);
     }
 
-    private static async Task<T> UnwrapAsync<T>(HttpResponseMessage response, CancellationToken ct)
+    private async Task<T> UnwrapAsync<T>(HttpResponseMessage response, CancellationToken ct)
     {
         await EnsureSuccessAsync(response, ct);
 
@@ -169,26 +176,80 @@ public sealed class WorkinApiClient
         return envelope.Data;
     }
 
-    private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken ct)
+    private async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken ct)
     {
         if (response.IsSuccessStatusCode)
             return;
 
-        ApiError? error = null;
-        try
+        if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
         {
-            var envelope = await response.Content.ReadFromJsonAsync<ApiErrorEnvelope>(JsonOptions, ct);
-            error = envelope?.Error;
+            OnUnauthorized?.Invoke();
         }
-        catch
-        {
-            // Resposta de erro sem o envelope esperado (ex.: 500 com HTML do nginx)
-        }
+
+        var error = await TryParseErrorAsync(response, ct);
 
         throw new ApiException(
             response.StatusCode,
             error?.Code ?? "HTTP_ERROR",
             error?.Message ?? $"Erro HTTP {(int)response.StatusCode}",
             error?.Field);
+    }
+
+    /// <summary>
+    /// A API tem dois formatos de erro em produção: rotas que usam <c>error_response()</c>
+    /// devolvem <c>{"error": {code, message, field}}</c>; erros levantados via
+    /// <c>HTTPException</c> nas dependencies (token inválido, sem permissão, conta inativa)
+    /// caem no handler padrão do FastAPI e viram <c>{"detail": ...}</c> — às vezes um objeto
+    /// <c>{code, message}</c>, às vezes só uma string, às vezes (erro de validação 422) uma
+    /// lista de erros do Pydantic. Sem isso, todo erro de autenticação/autorização aparecia
+    /// como "Erro HTTP 403" genérico na tela, mesmo a API tendo a mensagem certa.
+    /// </summary>
+    private static async Task<ApiError?> TryParseErrorAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        string body;
+        try
+        {
+            body = await response.Content.ReadAsStringAsync(ct);
+        }
+        catch
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(body)) return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("error", out var errorEl) &&
+                !doc.RootElement.TryGetProperty("detail", out errorEl))
+            {
+                return null;
+            }
+
+            switch (errorEl.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    return new ApiError
+                    {
+                        Code = errorEl.TryGetProperty("code", out var c) ? c.GetString() ?? "HTTP_ERROR" : "HTTP_ERROR",
+                        Message = errorEl.TryGetProperty("message", out var m) ? m.GetString() ?? "" : "",
+                        Field = errorEl.TryGetProperty("field", out var f) ? f.GetString() : null,
+                    };
+                case JsonValueKind.String:
+                    return new ApiError { Code = "HTTP_ERROR", Message = errorEl.GetString() ?? "" };
+                case JsonValueKind.Array when errorEl.GetArrayLength() > 0:
+                    var first = errorEl[0];
+                    var msg = first.TryGetProperty("msg", out var mm) ? mm.GetString() : null;
+                    return new ApiError { Code = "VALIDATION_ERROR", Message = msg ?? "Dados inválidos." };
+                default:
+                    return null;
+            }
+        }
+        catch (JsonException)
+        {
+            // Resposta de erro sem JSON válido (ex.: 500 com HTML do nginx)
+            return null;
+        }
     }
 }

@@ -1,0 +1,18 @@
+@namespace WorkinGestor.Web.Components
+
+<MudBreadcrumbs Items="_items" Class="pl-0 mb-1" />
+
+@code {
+    [Parameter, EditorRequired] public string Current { get; set; } = string.Empty;
+
+    private List<BreadcrumbItem> _items = new();
+
+    protected override void OnParametersSet()
+    {
+        _items = new List<BreadcrumbItem>
+        {
+            new("Dashboard", href: "/", icon: Icons.Material.Filled.Home),
+            new(Current, href: null, disabled: true),
+        };
+    }
+}

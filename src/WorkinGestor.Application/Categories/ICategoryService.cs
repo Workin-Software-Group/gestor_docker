@@ -2,8 +2,8 @@ namespace WorkinGestor.Application.Categories;
 
 public interface ICategoryService
 {
-    /// <summary>GET /categories — lista APENAS as categorias ativas (limitação da API atual).</summary>
-    Task<IReadOnlyList<CategoryItem>> ListActiveAsync(CancellationToken ct = default);
+    /// <summary>GET /admin/categories — lista todas as categorias (ativas e inativas).</summary>
+    Task<IReadOnlyList<CategoryItem>> ListAllAsync(CancellationToken ct = default);
 
     /// <summary>POST /categories — cria nova categoria (requer admin).</summary>
     Task<CategoryItem> CreateAsync(string nome, CancellationToken ct = default);
@@ -13,4 +13,7 @@ public interface ICategoryService
 
     /// <summary>DELETE /categories/{id} — desativa a categoria (soft delete).</summary>
     Task DeactivateAsync(string categoryId, CancellationToken ct = default);
+
+    /// <summary>PATCH /categories/{id}/activate — reativa uma categoria desativada.</summary>
+    Task<CategoryItem> ActivateAsync(string categoryId, CancellationToken ct = default);
 }

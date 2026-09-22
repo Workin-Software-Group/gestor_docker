@@ -11,6 +11,9 @@ public sealed class UsuarioListFilter
     /// <summary>Filtra por tipo: "CLIENTE", "PRESTADOR" ou "AMBOS". Null = todos.</summary>
     public string? TipoUsuario { get; set; }
 
+    /// <summary>Busca parcial (sem case) por nome ou e-mail.</summary>
+    public string? Search { get; set; }
+
     /// <summary>Tamanho da página (máx 100 — limite da API).</summary>
     public int Limit { get; set; } = 20;
 

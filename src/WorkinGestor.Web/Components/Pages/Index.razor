@@ -1,6 +1,5 @@
 @page "/"
 @using WorkinGestor.Web.Components.Pages.Admin
-@using WorkinGestor.Web.Components.Pages.Provider
 
 <PageTitle>Dashboard · Workin Gestor</PageTitle>
 
@@ -10,14 +9,10 @@
         {
             <AdminDashboard />
         }
-        else if (auth.User.IsInRole("Prestador"))
-        {
-            <ProviderDashboard />
-        }
         else
         {
             <MudAlert Severity="Severity.Warning">
-                Sua conta não tem permissão para acessar este painel. Apenas administradores e prestadores podem entrar.
+                Sua conta não tem permissão para acessar este painel.
             </MudAlert>
         }
     </Authorized>

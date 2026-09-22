@@ -3,24 +3,20 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using WorkinGestor.Application.Auth;
+using WorkinGestor.Application.AuditLog;
 using WorkinGestor.Application.Categories;
 using WorkinGestor.Application.Disputes;
 using WorkinGestor.Application.Kyc;
 using WorkinGestor.Application.Metrics;
 using WorkinGestor.Application.Notifications;
 using WorkinGestor.Application.Orders;
-using WorkinGestor.Application.Portfolio;
 using WorkinGestor.Application.Profile;
-using WorkinGestor.Application.Proposals;
-using WorkinGestor.Application.Providers;
-using WorkinGestor.Application.Reviews;
-using WorkinGestor.Application.Schedule;
-using WorkinGestor.Application.Services;
+using WorkinGestor.Application.Requests;
 using WorkinGestor.Application.Transactions;
 using WorkinGestor.Application.Users;
-using WorkinGestor.Application.Wallet;
 using WorkinGestor.Application.Withdrawals;
 using WorkinGestor.Infrastructure.Api;
+using WorkinGestor.Infrastructure.AuditLog;
 using WorkinGestor.Infrastructure.Auth;
 using WorkinGestor.Infrastructure.Categories;
 using WorkinGestor.Infrastructure.Disputes;
@@ -28,16 +24,10 @@ using WorkinGestor.Infrastructure.Kyc;
 using WorkinGestor.Infrastructure.Metrics;
 using WorkinGestor.Infrastructure.Notifications;
 using WorkinGestor.Infrastructure.Orders;
-using WorkinGestor.Infrastructure.Portfolio;
 using WorkinGestor.Infrastructure.Profile;
-using WorkinGestor.Infrastructure.Proposals;
-using WorkinGestor.Infrastructure.Providers;
-using WorkinGestor.Infrastructure.Reviews;
-using WorkinGestor.Infrastructure.Schedule;
-using WorkinGestor.Infrastructure.Services;
+using WorkinGestor.Infrastructure.Requests;
 using WorkinGestor.Infrastructure.Transactions;
 using WorkinGestor.Infrastructure.Users;
-using WorkinGestor.Infrastructure.Wallet;
 using WorkinGestor.Infrastructure.Withdrawals;
 
 namespace WorkinGestor.Infrastructure;
@@ -82,16 +72,8 @@ public static class DependencyInjection
         services.AddScoped<ITransactionAdminService, TransactionAdminService>();
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<INotificationService, NotificationService>();
-
-        // Serviços da área do prestador
-        services.AddScoped<IProviderProfileService, ProviderProfileService>();
-        services.AddScoped<IProviderServicesService, ProviderServicesService>();
-        services.AddScoped<IScheduleService, ScheduleService>();
-        services.AddScoped<IProposalsService, ProposalsService>();
-        services.AddScoped<IProviderOrdersService, ProviderOrdersService>();
-        services.AddScoped<IPortfolioService, PortfolioService>();
-        services.AddScoped<IReviewsService, ReviewsService>();
-        services.AddScoped<IWalletService, WalletService>();
+        services.AddScoped<IAuditLogService, AuditLogService>();
+        services.AddScoped<IRequestAdminService, RequestAdminService>();
 
         // AuthenticationStateProvider customizado
         services.AddScoped<WorkinAuthStateProvider>();

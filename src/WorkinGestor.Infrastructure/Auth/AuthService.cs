@@ -9,7 +9,7 @@ internal sealed class AuthService : IAuthService
     public AuthService(WorkinApiClient api) => _api = api;
 
     public Task<LoginResponse> LoginAsync(string email, string senha, CancellationToken ct = default)
-        => _api.PostAsync<LoginResponse>("auth/login", new { email, senha }, ct);
+        => _api.PostAsync<LoginResponse>("auth/gestor/login", new { email, senha }, ct);
 
     public Task<LoginResponse> RefreshAsync(string refreshToken, CancellationToken ct = default)
         => _api.PostAsync<LoginResponse>("auth/refresh", new { refresh_token = refreshToken }, ct);
