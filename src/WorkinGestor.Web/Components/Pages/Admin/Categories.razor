@@ -7,16 +7,11 @@
 
 <AuthorizeView Roles="Admin">
     <Authorized>
+        <AdminBreadcrumb Current="Categorias" />
         <MudText Typo="Typo.h4" Class="mb-2">Categorias</MudText>
         <MudText Typo="Typo.body1" Class="mud-text-secondary mb-4">
             Gestão das categorias de serviço oferecidas na plataforma.
         </MudText>
-
-        <MudAlert Severity="Severity.Info" Class="mb-4" Dense="true">
-            A API atual lista <strong>apenas categorias ativas</strong>.
-            Após desativar uma categoria, ela some daqui (soft delete).
-            Pra ver inativas, seria necessário um endpoint admin específico.
-        </MudAlert>
 
         <!-- Criar nova categoria -->
         <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
@@ -56,29 +51,47 @@
                 <RowTemplate>
                     <MudTd DataLabel="Nome">@row.Nome</MudTd>
                     <MudTd DataLabel="Status">
-                        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">Ativa</MudChip>
+                        @if (row.IsAtivo)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">Ativa</MudChip>
+                        }
+                        else
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Filled">Inativa</MudChip>
+                        }
                     </MudTd>
                     <MudTd DataLabel="Ações" Style="text-align:right;">
-                        <MudTooltip Text="Renomear">
-                            <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
-                                           Color="Color.Primary"
-                                           OnClick="@(() => RenameAsync(row))" />
-                        </MudTooltip>
-                        <MudTooltip Text="Desativar">
-                            <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Block"
-                                           Color="Color.Error"
-                                           OnClick="@(() => DeactivateAsync(row))" />
-                        </MudTooltip>
+                        @if (row.IsAtivo)
+                        {
+                            <MudTooltip Text="Renomear">
+                                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
+                                               Color="Color.Primary"
+                                               OnClick="@(() => RenameAsync(row))" />
+                            </MudTooltip>
+                            <MudTooltip Text="Desativar">
+                                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Block"
+                                               Color="Color.Error"
+                                               OnClick="@(() => DeactivateAsync(row))" />
+                            </MudTooltip>
+                        }
+                        else
+                        {
+                            <MudTooltip Text="Reativar">
+                                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.RestoreFromTrash"
+                                               Color="Color.Success"
+                                               OnClick="@(() => ActivateAsync(row))" />
+                            </MudTooltip>
+                        }
                     </MudTd>
                 </RowTemplate>
                 <NoRecordsContent>
-                    <MudText>Nenhuma categoria ativa.</MudText>
+                    <EmptyState Icon="@Icons.Material.Filled.Category" Text="Nenhuma categoria cadastrada." />
                 </NoRecordsContent>
             </MudTable>
         </MudPaper>
 
         <MudText Typo="Typo.body2" Class="mud-text-secondary mt-3">
-            Total: @_items.Count categoria(s) ativa(s)
+            Total: @_items.Count categoria(s) — @_items.Count(c => c.IsAtivo) ativa(s)
         </MudText>
     </Authorized>
     <NotAuthorized>
@@ -101,7 +114,7 @@
         _error = null;
         try
         {
-            var list = await CategoryService.ListActiveAsync();
+            var list = await CategoryService.ListAllAsync();
             _items = list.OrderBy(c => c.Nome).ToList();
         }
         catch (Exception ex) { _error = ex.Message; _items = new(); }
@@ -135,9 +148,8 @@
         var parameters = new DialogParameters
         {
             ["InitialValue"] = item.Nome,
-            ["Title"] = "Renomear categoria",
         };
-        var dialog = await DialogService.ShowAsync<RenameDialog>("Renomear", parameters);
+        var dialog = await DialogService.ShowAsync<RenameDialog>("Renomear categoria", parameters);
         var result = await dialog.Result;
         if (result is null || result.Canceled || result.Data is not string novoNome ||
             string.IsNullOrWhiteSpace(novoNome) || novoNome == item.Nome) return;
@@ -169,8 +181,20 @@
         try
         {
             await CategoryService.DeactivateAsync(item.Id);
-            _items.Remove(item);
+            item.IsAtivo = false;
             Snackbar.Add("Categoria desativada.", Severity.Info);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+    }
+
+    private async Task ActivateAsync(CategoryItem item)
+    {
+        try
+        {
+            await CategoryService.ActivateAsync(item.Id);
+            item.IsAtivo = true;
+            Snackbar.Add("Categoria reativada.", Severity.Success);
         }
         catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
         catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }

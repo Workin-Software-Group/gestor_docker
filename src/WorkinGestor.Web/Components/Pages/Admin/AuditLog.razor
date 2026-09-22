@@ -1,0 +1,172 @@
+@page "/admin/auditoria"
+@inject IAuditLogService AuditLogService
+
+<PageTitle>Auditoria · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <AdminBreadcrumb Current="Auditoria" />
+        <MudText Typo="Typo.h4" Class="mb-2">Auditoria</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
+            Histórico de ações administrativas: quem fez o quê, em qual registro e quando.
+        </MudText>
+
+        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6" md="3">
+                    <MudSelect T="string?" Label="Entidade" Value="@_filter.Entidade"
+                               ValueChanged="@(v => _filter.Entidade = v)"
+                               Variant="Variant.Outlined" Dense="true" Clearable="true">
+                        <MudSelectItem T="string?" Value="@null">Todas</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("usuario")">Usuário</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("verificacao")">Verificação (KYC)</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("disputa")">Disputa</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("categoria")">Categoria</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@("saque")">Saque</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3" Class="d-flex justify-end">
+                    <MudButton StartIcon="@Icons.Material.Filled.Refresh" Color="Color.Primary"
+                               Variant="Variant.Filled" OnClick="@ReloadAsync" Disabled="@_loading">
+                        Aplicar filtros
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">Erro: @_error</MudAlert>
+        }
+        else
+        {
+            <MudPaper Elevation="2">
+                <MudTable Items="@_items" Dense="true" Hover="true"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary"
+                          Context="row">
+                    <HeaderContent>
+                        <MudTh>Quando</MudTh>
+                        <MudTh>Autor</MudTh>
+                        <MudTh>Ação</MudTh>
+                        <MudTh>Registro afetado</MudTh>
+                        <MudTh>Detalhes</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Quando">@(row.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")</MudTd>
+                        <MudTd DataLabel="Autor">
+                            @if (row.AutorNome is not null)
+                            {
+                                <div>@row.AutorNome</div>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@row.AutorEmail</MudText>
+                            }
+                            else
+                            {
+                                <span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.UsuarioId)</span>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Ação">
+                            <MudChip T="string" Size="Size.Small" Color="@AcaoColor(row.Acao)" Variant="Variant.Filled">
+                                @AcaoLabel(row.Acao)
+                            </MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Registro">
+                            @row.Entidade <span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.EntidadeId)</span>
+                        </MudTd>
+                        <MudTd DataLabel="Detalhes">
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@FormatDados(row.Dados)</MudText>
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <EmptyState Icon="@Icons.Material.Filled.History" Text="Nenhuma ação registrada com esse filtro." />
+                    </NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+
+            <div class="d-flex justify-space-between align-center mt-4">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Página @(_pageIndex + 1) — @_items.Count resultado(s)
+                </MudText>
+                <div>
+                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
+                               OnClick="@PreviousAsync" Disabled="@(_loading || _pageIndex == 0)">
+                        Anterior
+                    </MudButton>
+                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
+                               OnClick="@NextAsync" Disabled="@(_loading || !_hasMore)">
+                        Próxima
+                    </MudButton>
+                </div>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private readonly AuditLogFilter _filter = new() { Limit = 20 };
+    private List<AuditLogItem> _items = new();
+    private bool _loading, _hasMore;
+    private string? _error;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: true);
+
+    private async Task LoadAsync(bool reset)
+    {
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await AuditLogService.ListAsync(_filter);
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+        }
+        catch (Exception ex) { _error = ex.Message; _items = new(); }
+        finally { _loading = false; }
+    }
+
+    private Task ReloadAsync() => LoadAsync(reset: true);
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private static Color AcaoColor(string acao) => acao switch
+    {
+        _ when acao.EndsWith("ATIVADO") || acao.EndsWith("APROVADO") || acao.EndsWith("CRIADA") || acao.EndsWith("CONCLUIDO") => Color.Success,
+        _ when acao.EndsWith("DESATIVADO") || acao.EndsWith("DESATIVADA") || acao.EndsWith("RECUSADO") || acao.EndsWith("FALHOU") => Color.Error,
+        _ => Color.Info,
+    };
+
+    private static string AcaoLabel(string acao) => acao.Replace('_', ' ');
+
+    private static string FormatDados(Dictionary<string, object?>? dados)
+    {
+        if (dados is null || dados.Count == 0) return "—";
+        return string.Join(" · ", dados
+            .Where(kv => kv.Value is not null)
+            .Select(kv => $"{kv.Key}: {kv.Value}"));
+    }
+
+    private static string TruncateId(string? id) =>
+        string.IsNullOrEmpty(id) ? "—" : (id.Length > 8 ? id[..8] + "…" : id);
+}

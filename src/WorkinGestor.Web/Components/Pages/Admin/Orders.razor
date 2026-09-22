@@ -5,6 +5,7 @@
 
 <AuthorizeView Roles="Admin">
     <Authorized>
+        <AdminBreadcrumb Current="Ordens de Serviço" />
         <MudText Typo="Typo.h4" Class="mb-2">Ordens de Serviço</MudText>
         <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
             Monitoramento do ciclo de vida de todas as OS da plataforma.
@@ -12,6 +13,12 @@
 
         <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
             <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6" md="4">
+                    <MudTextField T="string" Label="Buscar por código da OS" @bind-Value="_filter.CodigoOs"
+                                  Variant="Variant.Outlined" Clearable="true"
+                                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                                  OnKeyUp="@HandleSearchKeyUp" />
+                </MudItem>
                 <MudItem xs="12" sm="6" md="4">
                     <MudSelect T="string?" Label="Status" Value="@_filter.Status"
                                ValueChanged="@(v => _filter.Status = v)"
@@ -70,7 +77,7 @@
                         <MudTd DataLabel="Criado em">@(row.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")</MudTd>
                     </RowTemplate>
                     <NoRecordsContent>
-                        <MudText>Nenhuma ordem encontrada.</MudText>
+                        <EmptyState Icon="@Icons.Material.Filled.Assignment" Text="Nenhuma ordem encontrada." />
                     </NoRecordsContent>
                 </MudTable>
             </MudPaper>
@@ -131,6 +138,11 @@
     }
 
     private Task ReloadAsync() => LoadAsync(reset: true);
+
+    private async Task HandleSearchKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await ReloadAsync();
+    }
 
     private async Task NextAsync()
     {

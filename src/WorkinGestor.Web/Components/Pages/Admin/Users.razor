@@ -2,11 +2,13 @@
 @inject IUserAdminService UserAdminService
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject IJSRuntime JS
 
 <PageTitle>Usuários · Workin Gestor</PageTitle>
 
 <AuthorizeView Roles="Admin">
     <Authorized>
+        <AdminBreadcrumb Current="Usuários" />
         <MudText Typo="Typo.h4" Class="mb-2">Usuários</MudText>
         <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
             Liste, filtre e gerencie clientes e prestadores cadastrados na plataforma.
@@ -15,6 +17,12 @@
         <!-- Filtros -->
         <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
             <MudGrid Spacing="2" Justify="Justify.FlexStart">
+                <MudItem xs="12" sm="6" md="3">
+                    <MudTextField T="string" Label="Buscar por nome ou e-mail" @bind-Value="_filter.Search"
+                                  Variant="Variant.Outlined" Clearable="true"
+                                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                                  OnKeyUp="@HandleSearchKeyUp" />
+                </MudItem>
                 <MudItem xs="12" sm="4" md="3">
                     <MudSelect T="string?" Label="Tipo de usuário" Value="@_filter.TipoUsuario"
                                ValueChanged="@OnTipoChanged" Variant="Variant.Outlined" Dense="true" Clearable="true">
@@ -41,7 +49,12 @@
                         <MudSelectItem Value="100">100</MudSelectItem>
                     </MudSelect>
                 </MudItem>
-                <MudItem xs="12" sm="12" md="4" Class="d-flex justify-end">
+                <MudItem xs="12" sm="12" md="4" Class="d-flex justify-end" style="gap: 8px;">
+                    <MudButton StartIcon="@Icons.Material.Filled.Download"
+                               Variant="Variant.Outlined"
+                               OnClick="@ExportCsvAsync" Disabled="@(_loading || _exporting)">
+                        @(_exporting ? "Exportando…" : "Exportar CSV")
+                    </MudButton>
                     <MudButton StartIcon="@Icons.Material.Filled.Refresh"
                                Color="Color.Primary" Variant="Variant.Filled"
                                OnClick="@ReloadFromStartAsync" Disabled="@_loading">
@@ -122,7 +135,7 @@
                         </MudTd>
                     </RowTemplate>
                     <NoRecordsContent>
-                        <MudText>Nenhum usuário encontrado com esses filtros.</MudText>
+                        <EmptyState Icon="@Icons.Material.Filled.PersonSearch" Text="Nenhum usuário encontrado com esses filtros." />
                     </NoRecordsContent>
                 </MudTable>
             </MudPaper>
@@ -158,7 +171,10 @@
     private List<UsuarioListItem> _items = new();
     private bool _loading;
     private bool _hasMore;
+    private bool _exporting;
     private string? _error;
+
+    private const int ExportRowCap = 2000;
 
     // Cursor-based pagination: a API só dá "próximo cursor". Pra voltar, mantemos
     // uma pilha de cursores usados em cada página visitada.
@@ -209,6 +225,11 @@
 
     private Task ReloadFromStartAsync() => LoadAsync(resetPagination: true);
 
+    private async Task HandleSearchKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await ReloadFromStartAsync();
+    }
+
     private async Task NextPageAsync()
     {
         if (!_hasMore || _nextCursor is null) return;
@@ -234,6 +255,51 @@
     private void OnAtivoChanged(bool? value)
     {
         _filter.IsAtivo = value;
+    }
+
+    private async Task ExportCsvAsync()
+    {
+        _exporting = true;
+        try
+        {
+            var exportFilter = new UsuarioListFilter
+            {
+                IsAtivo = _filter.IsAtivo,
+                TipoUsuario = _filter.TipoUsuario,
+                Search = _filter.Search,
+                Limit = 100,
+            };
+
+            var all = new List<UsuarioListItem>();
+            while (all.Count < ExportRowCap)
+            {
+                var page = await UserAdminService.ListAsync(exportFilter);
+                all.AddRange(page.Items);
+                if (!page.HasMore || page.NextCursor is null) break;
+                exportFilter.Cursor = page.NextCursor;
+            }
+
+            var csv = CsvExport.Build(
+                new[] { "Nome", "E-mail", "Tipo", "Status", "Verificado", "Admin", "Criado em" },
+                all.Select(u => (IReadOnlyList<string>)new[]
+                {
+                    u.Nome, u.Email, u.TipoUsuario,
+                    u.IsAtivo ? "Ativo" : "Inativo",
+                    u.IsVerificado ? "Sim" : "Não",
+                    u.IsAdmin ? "Sim" : "Não",
+                    u.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "",
+                }));
+
+            await CsvExport.DownloadAsync(JS, $"usuarios_{DateTime.Now:yyyyMMdd_HHmm}.csv", csv);
+
+            if (all.Count >= ExportRowCap)
+                Snackbar.Add($"Exportação limitada aos primeiros {ExportRowCap} resultados.", Severity.Warning);
+            else
+                Snackbar.Add($"{all.Count} usuário(s) exportado(s).", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro ao exportar: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha ao exportar: {ex.Message}", Severity.Error); }
+        finally { _exporting = false; }
     }
 
     private static Color TipoColor(string tipo) => tipo switch

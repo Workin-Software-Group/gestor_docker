@@ -6,6 +6,7 @@
 
 <AuthorizeView>
     <Authorized>
+        <AdminBreadcrumb Current="Notificações" />
         <div class="d-flex justify-space-between align-center mb-2">
             <MudText Typo="Typo.h4">Notificações</MudText>
             <MudButton StartIcon="@Icons.Material.Filled.DoneAll" Variant="Variant.Outlined"
@@ -43,9 +44,8 @@
         }
         else if (_items.Count == 0 && !_loading)
         {
-            <MudPaper Outlined="true" Class="pa-8 text-center">
-                <MudIcon Icon="@Icons.Material.Filled.NotificationsNone" Size="Size.Large" Class="mud-text-secondary" />
-                <MudText Class="mt-2">Nenhuma notificação por aqui.</MudText>
+            <MudPaper Outlined="true">
+                <EmptyState Icon="@Icons.Material.Filled.NotificationsNone" Text="Nenhuma notificação por aqui." />
             </MudPaper>
         }
         else

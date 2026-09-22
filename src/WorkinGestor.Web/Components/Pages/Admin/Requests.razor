@@ -1,0 +1,223 @@
+@page "/admin/requests"
+@inject IRequestAdminService RequestService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Solicitações · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <AdminBreadcrumb Current="Solicitações" />
+        <MudText Typo="Typo.h4" Class="mb-2">Solicitações</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
+            Funil de pedidos de serviço antes de virarem Ordem de Serviço — útil pra investigar
+            por que um cliente não fechou negócio.
+        </MudText>
+
+        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6" md="4">
+                    <MudSelect T="string?" Label="Status" Value="@_filter.Status"
+                               ValueChanged="@(v => _filter.Status = v)"
+                               Variant="Variant.Outlined" Dense="true" Clearable="true">
+                        <MudSelectItem T="string?" Value="@null">Todos</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@RequestStatuses.Aberta">Aberta</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@RequestStatuses.EmNegociacao">Em negociação</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@RequestStatuses.Fechada">Fechada</MudSelectItem>
+                        <MudSelectItem T="string?" Value="@RequestStatuses.Cancelada">Cancelada</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="4" Class="d-flex justify-end">
+                    <MudButton StartIcon="@Icons.Material.Filled.Refresh" Color="Color.Primary"
+                               Variant="Variant.Filled" OnClick="@ReloadAsync" Disabled="@_loading">
+                        Aplicar filtros
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">Erro: @_error</MudAlert>
+        }
+        else
+        {
+            <MudPaper Elevation="2">
+                <MudTable Items="@_items" Dense="true" Hover="true"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary"
+                          Context="row">
+                    <HeaderContent>
+                        <MudTh>Título</MudTh>
+                        <MudTh>Cliente</MudTh>
+                        <MudTh>Urgência</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh Style="text-align:right;">Propostas</MudTh>
+                        <MudTh>Criado em</MudTh>
+                        <MudTh Style="text-align:right;">Ações</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Título">@(row.Titulo ?? "—")</MudTd>
+                        <MudTd DataLabel="Cliente"><span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.ClienteId)</span></MudTd>
+                        <MudTd DataLabel="Urgência">
+                            <MudChip T="string" Size="Size.Small" Color="@UrgenciaColor(row.Urgencia)" Variant="Variant.Outlined">
+                                @(row.Urgencia ?? "—")
+                            </MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Status">
+                            <MudChip T="string" Size="Size.Small" Color="@StatusColor(row.Status)" Variant="Variant.Filled">
+                                @StatusLabel(row.Status)
+                            </MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Propostas" Style="text-align:right;">
+                            @if (row.PropostasRecebidas == 0 && row.Status == RequestStatuses.Aberta)
+                            {
+                                <MudTooltip Text="Nenhuma proposta recebida ainda">
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text">0</MudChip>
+                                </MudTooltip>
+                            }
+                            else
+                            {
+                                @row.PropostasRecebidas
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Criado em">@(row.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")</MudTd>
+                        <MudTd DataLabel="Ações" Style="text-align:right;">
+                            @if (row.Status is RequestStatuses.Aberta or RequestStatuses.EmNegociacao)
+                            {
+                                <MudTooltip Text="Cancelar solicitação">
+                                    <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Cancel"
+                                                   Color="Color.Error" OnClick="@(() => CancelAsync(row))" />
+                                </MudTooltip>
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">—</MudText>
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <EmptyState Icon="@Icons.Material.Filled.RequestQuote" Text="Nenhuma solicitação encontrada com esse filtro." />
+                    </NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+
+            <div class="d-flex justify-space-between align-center mt-4">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Página @(_pageIndex + 1) — @_items.Count resultado(s)
+                </MudText>
+                <div>
+                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
+                               OnClick="@PreviousAsync" Disabled="@(_loading || _pageIndex == 0)">
+                        Anterior
+                    </MudButton>
+                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
+                               OnClick="@NextAsync" Disabled="@(_loading || !_hasMore)">
+                        Próxima
+                    </MudButton>
+                </div>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private readonly RequestListFilter _filter = new() { Limit = 20 };
+    private List<RequestListItem> _items = new();
+    private bool _loading, _hasMore;
+    private string? _error;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: true);
+
+    private async Task LoadAsync(bool reset)
+    {
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await RequestService.ListAsync(_filter);
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+        }
+        catch (Exception ex) { _error = ex.Message; _items = new(); }
+        finally { _loading = false; }
+    }
+
+    private Task ReloadAsync() => LoadAsync(reset: true);
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task CancelAsync(RequestListItem item)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = $"Confirma cancelar a solicitação \"{item.Titulo ?? item.Id}\"? " +
+                              "O cliente verá a solicitação como cancelada.",
+            ["ButtonText"] = "Cancelar solicitação",
+            ["Color"] = Color.Error,
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar cancelamento", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled) return;
+
+        try
+        {
+            await RequestService.CancelAsync(item.Id);
+            item.Status = RequestStatuses.Cancelada;
+            Snackbar.Add("Solicitação cancelada.", Severity.Info);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+    }
+
+    private static Color StatusColor(string s) => s switch
+    {
+        RequestStatuses.Aberta => Color.Info,
+        RequestStatuses.EmNegociacao => Color.Warning,
+        RequestStatuses.Fechada => Color.Success,
+        RequestStatuses.Cancelada => Color.Default,
+        _ => Color.Default,
+    };
+
+    private static string StatusLabel(string s) => s switch
+    {
+        RequestStatuses.Aberta => "Aberta",
+        RequestStatuses.EmNegociacao => "Em negociação",
+        RequestStatuses.Fechada => "Fechada",
+        RequestStatuses.Cancelada => "Cancelada",
+        _ => s,
+    };
+
+    private static Color UrgenciaColor(string? u) => u switch
+    {
+        "ALTA" => Color.Error,
+        "MEDIA" => Color.Warning,
+        "BAIXA" => Color.Success,
+        _ => Color.Default,
+    };
+
+    private static string TruncateId(string? id) =>
+        string.IsNullOrEmpty(id) ? "—" : (id.Length > 8 ? id[..8] + "…" : id);
+}

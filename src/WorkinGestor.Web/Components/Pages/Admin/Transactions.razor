@@ -1,10 +1,13 @@
 @page "/admin/transactions"
 @inject ITransactionAdminService TxService
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
 
 <PageTitle>Transações · Workin Gestor</PageTitle>
 
 <AuthorizeView Roles="Admin">
     <Authorized>
+        <AdminBreadcrumb Current="Transações" />
         <MudText Typo="Typo.h4" Class="mb-2">Transações</MudText>
         <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
             Conciliação financeira: pagamentos, escrow, repasses e reembolsos.
@@ -37,7 +40,12 @@
                         <MudSelectItem T="string?" Value="@("FALHOU")">Falhou</MudSelectItem>
                     </MudSelect>
                 </MudItem>
-                <MudItem xs="12" sm="12" md="6" Class="d-flex justify-end">
+                <MudItem xs="12" sm="12" md="6" Class="d-flex justify-end" style="gap: 8px;">
+                    <MudButton StartIcon="@Icons.Material.Filled.Download"
+                               Variant="Variant.Outlined"
+                               OnClick="@ExportCsvAsync" Disabled="@(_loading || _exporting)">
+                        @(_exporting ? "Exportando…" : "Exportar CSV")
+                    </MudButton>
                     <MudButton StartIcon="@Icons.Material.Filled.Refresh" Color="Color.Primary"
                                Variant="Variant.Filled" OnClick="@ReloadAsync" Disabled="@_loading">
                         Aplicar filtros
@@ -81,7 +89,7 @@
                         <MudTd DataLabel="Criado em">@(row.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")</MudTd>
                     </RowTemplate>
                     <NoRecordsContent>
-                        <MudText>Nenhuma transação encontrada.</MudText>
+                        <EmptyState Icon="@Icons.Material.Filled.Payments" Text="Nenhuma transação encontrada." />
                     </NoRecordsContent>
                 </MudTable>
             </MudPaper>
@@ -111,8 +119,10 @@
 @code {
     private readonly TransactionListFilter _filter = new() { Limit = 20 };
     private List<TransactionListItem> _items = new();
-    private bool _loading, _hasMore;
+    private bool _loading, _hasMore, _exporting;
     private string? _error;
+
+    private const int ExportRowCap = 2000;
     private readonly Stack<string?> _history = new();
     private string? _nextCursor;
     private int _pageIndex;
@@ -152,6 +162,49 @@
         _filter.Cursor = _history.Pop();
         _pageIndex--;
         await LoadAsync(reset: false);
+    }
+
+    private async Task ExportCsvAsync()
+    {
+        _exporting = true;
+        try
+        {
+            var exportFilter = new TransactionListFilter
+            {
+                Tipo = _filter.Tipo,
+                Status = _filter.Status,
+                Limit = 100,
+            };
+
+            var all = new List<TransactionListItem>();
+            while (all.Count < ExportRowCap)
+            {
+                var page = await TxService.ListAsync(exportFilter);
+                all.AddRange(page.Items);
+                if (!page.HasMore || page.NextCursor is null) break;
+                exportFilter.Cursor = page.NextCursor;
+            }
+
+            var csv = CsvExport.Build(
+                new[] { "ID", "Tipo", "Gateway", "Valor", "Status", "Criado em" },
+                all.Select(t => (IReadOnlyList<string>)new[]
+                {
+                    t.Id, t.Tipo, t.Gateway ?? "",
+                    t.ValorTotal?.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) ?? "",
+                    t.Status,
+                    t.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "",
+                }));
+
+            await CsvExport.DownloadAsync(JS, $"transacoes_{DateTime.Now:yyyyMMdd_HHmm}.csv", csv);
+
+            if (all.Count >= ExportRowCap)
+                Snackbar.Add($"Exportação limitada aos primeiros {ExportRowCap} resultados.", Severity.Warning);
+            else
+                Snackbar.Add($"{all.Count} transação(ões) exportada(s).", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro ao exportar: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha ao exportar: {ex.Message}", Severity.Error); }
+        finally { _exporting = false; }
     }
 
     private static Color StatusColor(string s) => s switch
