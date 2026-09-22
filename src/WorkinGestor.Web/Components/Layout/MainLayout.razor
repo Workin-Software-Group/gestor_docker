@@ -1,9 +1,12 @@
+@implements IDisposable
 @inherits LayoutComponentBase
 @inject WorkinAuthStateProvider AuthStateProvider
 @inject NavigationManager Navigation
 @inject INotificationService NotificationService
+@inject WorkinApiClient Api
+@inject ISnackbar Snackbar
 
-<MudThemeProvider Theme="@_theme" IsDarkMode="false" />
+<MudThemeProvider Theme="@WorkinTheme.Theme" IsDarkMode="false" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
@@ -79,26 +82,10 @@
     private int _unreadCount;
     private string _unreadBadgeText => _unreadCount > 20 ? "20+" : _unreadCount.ToString();
 
-    private readonly MudTheme _theme = new()
+    protected override void OnInitialized()
     {
-        PaletteLight = new PaletteLight
-        {
-            Primary = "#7B1FA2",          // roxo Workin (entre #5E35B1 e #9C27B0)
-            Secondary = "#FF7043",         // laranja de destaque
-            AppbarBackground = "#5E35B1",  // roxo escuro
-            Background = "#F5F3F8",        // fundo levemente roxo
-            DrawerBackground = "#FFFFFF",
-            DrawerText = "rgba(0,0,0,0.75)",
-            DrawerIcon = "rgba(0,0,0,0.75)",
-        },
-        Typography = new Typography
-        {
-            Default = new DefaultTypography
-            {
-                FontFamily = new[] { "Roboto", "Helvetica", "Arial", "sans-serif" },
-            },
-        },
-    };
+        Api.OnUnauthorized += HandleUnauthorized;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -109,6 +96,21 @@
             await LoadUnreadCountAsync();
             StateHasChanged();
         }
+    }
+
+    private void HandleUnauthorized()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await AuthStateProvider.ForceSignOutAsync();
+            Snackbar.Add("Sessão expirada ou acesso negado. Faça login novamente.", Severity.Warning);
+            Navigation.NavigateTo("/login", forceLoad: false);
+        });
+    }
+
+    public void Dispose()
+    {
+        Api.OnUnauthorized -= HandleUnauthorized;
     }
 
     private async Task LoadUnreadCountAsync()

@@ -1,18 +1,21 @@
-/* Workin Gestor - estilos globais */
+/* Workin Gestor — estilos globais
+   Repaginada visual de 2026-09: mesma paleta de cores (definida em WorkinTheme.cs e exposta
+   pelo MudBlazor como variáveis --mud-palette-*), tipografia Inter, sombras mais discretas e
+   estados de foco/hover mais claros. Nenhuma cor nova é declarada aqui — tudo referencia as
+   variáveis que o tema já gera, ou é uma variação de opacidade/tom delas. */
+
 html, body {
     margin: 0;
     padding: 0;
-    font-family: 'Roboto', Helvetica, Arial, sans-serif;
+    font-family: 'Inter', var(--mud-typography-default-family, Roboto), Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
 }
 
-.h-100 {
-    height: 100%;
-}
+.h-100 { height: 100%; }
 
-/* Garante que o body do MudList fique alinhado em listas de atalhos */
-.mud-nav-link-text {
-    white-space: nowrap;
-}
+/* Números tabulares em qualquer coluna monoespaçada (IDs, valores, datas em tabela) */
+.mud-table-cell { font-variant-numeric: tabular-nums; }
 
 code {
     background-color: rgba(0, 0, 0, 0.06);
@@ -20,4 +23,82 @@ code {
     border-radius: 4px;
     font-family: 'Consolas', 'Monaco', monospace;
     font-size: 0.85em;
+}
+
+/* ---------- foco de teclado consistente em todo o sistema ---------- */
+a:focus-visible,
+button:focus-visible,
+.mud-button-root:focus-visible,
+.mud-icon-button:focus-visible,
+.mud-nav-link:focus-visible,
+[tabindex]:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: 2px;
+}
+
+/* ---------- sombras mais discretas (o padrão do MudBlazor é pesado demais) ---------- */
+.mud-elevation-1  { box-shadow: 0 1px 2px rgba(20,10,30,0.06); }
+.mud-elevation-2  { box-shadow: 0 1px 2px rgba(20,10,30,0.05), 0 4px 10px -4px rgba(20,10,30,0.10); }
+.mud-elevation-3,
+.mud-elevation-4  { box-shadow: 0 1px 2px rgba(20,10,30,0.05), 0 6px 16px -6px rgba(20,10,30,0.13); }
+.mud-elevation-8,
+.mud-elevation-25 { box-shadow: 0 2px 4px rgba(20,10,30,0.06), 0 16px 32px -12px rgba(20,10,30,0.20); }
+
+.mud-paper { border: 1px solid var(--mud-palette-lines-default); }
+.mud-paper-outlined { box-shadow: none; }
+
+/* ---------- botão preenchido: sombra colorida sutil em vez do elevation genérico ---------- */
+.mud-button-filled-primary {
+    box-shadow: 0 2px 8px rgba(var(--mud-palette-primary-rgb), 0.28);
+}
+.mud-button-filled-primary:hover {
+    box-shadow: 0 4px 14px rgba(var(--mud-palette-primary-rgb), 0.38);
+}
+.mud-button-filled-error {
+    box-shadow: 0 2px 8px rgba(var(--mud-palette-error-rgb), 0.25);
+}
+
+/* ---------- badges de status (MudChip) — mesma cor, peso maior, mais compacto ---------- */
+.mud-chip.mud-chip-size-small {
+    font-weight: 700;
+    font-size: 0.7rem;
+    letter-spacing: 0.02em;
+    height: 22px;
+}
+.mud-chip-filled.mud-chip-color-default {
+    background-color: rgba(20,10,30,0.06);
+    color: var(--mud-palette-text-secondary);
+}
+
+/* ---------- tabelas: cabeçalho discreto, linhas com respiro ---------- */
+.mud-table-head .mud-table-cell {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--mud-palette-text-secondary);
+}
+.mud-table-container { border-radius: var(--mud-default-borderradius); }
+
+/* ---------- navegação: item ativo com barra sólida na cor primária ---------- */
+.mud-nav-link-text { white-space: nowrap; }
+.mud-nav-link.active {
+    position: relative;
+    font-weight: 600;
+}
+.mud-nav-link.active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--mud-palette-primary);
+}
+
+/* ---------- inputs: borda mais nítida no foco (reforça a cor primária) ---------- */
+.mud-input-outlined.mud-shrink .mud-input-outlined-border,
+.mud-input-outlined:hover .mud-input-outlined-border {
+    border-color: rgba(var(--mud-palette-primary-rgb), 0.5);
 }
