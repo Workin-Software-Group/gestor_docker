@@ -2,9 +2,12 @@
 
 <MudDialog>
     <DialogContent>
-        <MudText Class="mb-4">
-            Informe o motivo da recusa. Essa mensagem será visível para o usuário.
-        </MudText>
+        <div class="reject-intro mb-4">
+            <div class="reject-icon"><MudIcon Icon="@Icons.Material.Filled.ReportProblem" Size="Size.Small" /></div>
+            <MudText Typo="Typo.body2">
+                Informe o motivo da recusa. Essa mensagem será visível para o usuário.
+            </MudText>
+        </div>
         <MudTextField @bind-Value="_motivo"
                       Label="Motivo da recusa"
                       Variant="Variant.Outlined"
@@ -23,6 +26,19 @@
         </MudButton>
     </DialogActions>
 </MudDialog>
+
+<style>
+    .reject-intro { display: flex; align-items: flex-start; gap: 0.7rem; }
+    .reject-icon {
+        flex-shrink: 0;
+        width: 30px; height: 30px;
+        border-radius: 8px;
+        background: rgba(var(--mud-palette-error-rgb), 0.12);
+        color: rgb(var(--mud-palette-error-rgb));
+        display: flex; align-items: center; justify-content: center;
+        margin-top: 0.1rem;
+    }
+</style>
 
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;

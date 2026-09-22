@@ -316,6 +316,7 @@
             ["ContentText"] = $"Confirma {actionLabel} a conta de {usuario.Nome} ({usuario.Email})?",
             ["ButtonText"] = willActivate ? "Ativar" : "Desativar",
             ["Color"] = willActivate ? Color.Success : Color.Error,
+            ["Icon"] = willActivate ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Block,
         };
 
         var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar ação", parameters);

@@ -170,6 +170,7 @@
                               "serviços já vinculados permanecem.",
             ["ButtonText"] = "Desativar",
             ["Color"] = Color.Error,
+            ["Icon"] = Icons.Material.Filled.Block,
         };
         var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar desativação", parameters);
         var result = await dialog.Result;

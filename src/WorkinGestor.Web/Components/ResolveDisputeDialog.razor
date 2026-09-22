@@ -2,12 +2,12 @@
 
 <MudDialog>
     <DialogContent>
-        <MudText Typo="Typo.body2" Class="mb-3">
-            <strong>Motivo informado:</strong>
+        <MudText Typo="Typo.caption" Class="mb-1" Style="text-transform:uppercase;letter-spacing:0.05em;font-weight:700;">
+            Motivo informado
         </MudText>
-        <MudPaper Outlined="true" Class="pa-3 mb-4" Style="background:#fafafa;">
+        <div class="dispute-quote mb-4">
             <MudText Typo="Typo.body2">@Motivo</MudText>
-        </MudPaper>
+        </div>
 
         <MudText Typo="Typo.subtitle2" Class="mb-2">Como resolver?</MudText>
         <MudRadioGroup T="string" @bind-Value="_resolucao" Class="mb-3">
@@ -52,6 +52,15 @@
         </MudButton>
     </DialogActions>
 </MudDialog>
+
+<style>
+    .dispute-quote {
+        border-left: 3px solid rgba(var(--mud-palette-warning-rgb), 0.6);
+        background: rgba(var(--mud-palette-warning-rgb), 0.06);
+        border-radius: 0 8px 8px 0;
+        padding: 0.75rem 1rem;
+    }
+</style>
 
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;

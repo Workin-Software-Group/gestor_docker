@@ -185,6 +185,7 @@
             ["ContentText"] = "Confirma aprovar esta verificação? O usuário será marcado como verificado.",
             ["ButtonText"] = "Aprovar",
             ["Color"] = Color.Success,
+            ["Icon"] = Icons.Material.Filled.CheckCircle,
         };
         var dialog = await DialogService.ShowAsync<ConfirmDialog>("Aprovar KYC", parameters);
         var result = await dialog.Result;
