@@ -7,256 +7,169 @@
 
 <PageTitle>Login · Workin Gestor</PageTitle>
 
-<div class="login-wrapper">
-    <!-- Painel esquerdo: branding (oculto em mobile) -->
-    <div class="login-brand d-none d-md-flex">
-        <div class="brand-content">
-            <img src="img/workin-logo.png" alt="Workin" class="brand-logo-full" />
+<div class="login-page">
+    <div class="login-card">
+        <img src="img/workin-logo.png" alt="Workin" class="login-logo" />
 
-            <p class="brand-tagline">Conectando profissionais e clientes em poucos toques.</p>
+        <h1 class="login-title">Entrar no Gestor</h1>
+        <p class="login-subtitle">Acesso restrito à equipe administrativa da Workin.</p>
 
-            <div class="brand-features">
-                <div class="feature-item">
-                    <MudIcon Icon="@Icons.Material.Filled.Security" Color="Color.Inherit" />
-                    <span>Plataforma segura com KYC verificado</span>
-                </div>
-                <div class="feature-item">
-                    <MudIcon Icon="@Icons.Material.Filled.Bolt" Color="Color.Inherit" />
-                    <span>Gestão completa em tempo real</span>
-                </div>
-                <div class="feature-item">
-                    <MudIcon Icon="@Icons.Material.Filled.Insights" Color="Color.Inherit" />
-                    <span>Métricas e relatórios integrados</span>
-                </div>
-            </div>
+        <MudTextField @bind-Value="_email"
+                      Label="E-mail"
+                      Variant="Variant.Outlined"
+                      InputType="InputType.Email"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.AlternateEmail"
+                      Required="true"
+                      RequiredError="Informe seu e-mail."
+                      Immediate="true"
+                      Class="mb-4"
+                      OnKeyUp="@HandleKeyUp" />
 
-            <div class="brand-footer">
-                <small>© 2026 Workin · TCC FHO</small>
-            </div>
+        <MudTextField @bind-Value="_senha"
+                      Label="Senha"
+                      Variant="Variant.Outlined"
+                      InputType="@(_showPass ? InputType.Text : InputType.Password)"
+                      Adornment="Adornment.End"
+                      AdornmentIcon="@(_showPass ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                      AdornmentAriaLabel="@(_showPass ? "Ocultar senha" : "Mostrar senha")"
+                      OnAdornmentClick="@(() => _showPass = !_showPass)"
+                      Required="true"
+                      RequiredError="Informe sua senha."
+                      Immediate="true"
+                      Class="mb-2"
+                      OnKeyUp="@HandleKeyUp" />
+
+        <div class="d-flex justify-end mb-4">
+            <MudLink Href="#" Underline="Underline.Hover" Typo="Typo.caption"
+                     OnClick="@OpenForgotPasswordAsync">
+                Esqueci minha senha
+            </MudLink>
         </div>
-    </div>
 
-    <!-- Painel direito: formulário -->
-    <div class="login-form-side">
-        <div class="login-card">
-            <!-- Logo só no mobile -->
-            <div class="d-flex d-md-none justify-center mb-4">
-                <img src="img/workin-logo.png" alt="Workin" style="max-width: 200px; height: auto;" />
-            </div>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4" Dense="true" Icon="@Icons.Material.Filled.ErrorOutline">
+                @_error
+            </MudAlert>
+        }
 
-            <h2 class="login-title">Bem-vindo de volta</h2>
-            <p class="login-subtitle">Entre com suas credenciais para acessar o painel</p>
-
-            <MudTextField @bind-Value="_email"
-                          Label="E-mail"
-                          Variant="Variant.Outlined"
-                          InputType="InputType.Email"
-                          Adornment="Adornment.Start"
-                          AdornmentIcon="@Icons.Material.Filled.AlternateEmail"
-                          Required="true"
-                          Class="mb-3"
-                          OnKeyUp="@HandleKeyUp" />
-
-            <MudTextField @bind-Value="_senha"
-                          Label="Senha"
-                          Variant="Variant.Outlined"
-                          InputType="@(_showPass ? InputType.Text : InputType.Password)"
-                          Adornment="Adornment.End"
-                          AdornmentIcon="@(_showPass ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
-                          OnAdornmentClick="@(() => _showPass = !_showPass)"
-                          Required="true"
-                          Class="mb-2"
-                          OnKeyUp="@HandleKeyUp" />
-
-            <div class="d-flex justify-end mb-4">
-                <MudLink Href="#" Underline="Underline.Hover" Typo="Typo.caption"
-                         OnClick="@OpenForgotPasswordAsync">
-                    Esqueci minha senha
-                </MudLink>
-            </div>
-
-            @if (_error is not null)
+        <MudButton Color="Color.Primary"
+                   Variant="Variant.Filled"
+                   FullWidth="true"
+                   Size="Size.Large"
+                   Class="login-submit-btn"
+                   OnClick="@SubmitAsync"
+                   Disabled="@_loading">
+            @if (_loading)
             {
-                <MudAlert Severity="Severity.Error" Class="mb-3" Dense="true">@_error</MudAlert>
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Color="Color.Inherit" Class="mr-2" />
+                <span>Entrando…</span>
             }
+            else
+            {
+                <span>Entrar</span>
+                <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" Class="ml-2" />
+            }
+        </MudButton>
 
-            <button class="login-submit-btn" @onclick="@SubmitAsync" disabled="@_loading" type="button">
-                @if (_loading)
-                {
-                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Color="Color.Inherit" />
-                    <span class="ml-2">Entrando...</span>
-                }
-                else
-                {
-                    <span>Entrar</span>
-                    <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" Class="ml-2" />
-                }
-            </button>
-
-            <p class="login-footer-text mt-4">
-                Precisa de ajuda? <a href="mailto:suporte@workin.com">Contate o suporte</a>
-            </p>
-        </div>
+        <p class="login-footer-text mt-5">
+            Precisa de ajuda? <a href="mailto:suporte@workin.com">Contate o suporte</a>
+        </p>
     </div>
+
+    <p class="login-copyright">© 2026 Workin · TCC FHO</p>
 </div>
 
 <style>
-    .login-wrapper {
-        display: flex;
+    .login-page {
         min-height: 100vh;
         width: 100%;
-    }
-
-    .login-brand {
-        flex: 1;
-        background: linear-gradient(135deg, #5E35B1 0%, #9C27B0 100%);
-        color: white;
-        padding: 3rem;
-        position: relative;
-        overflow: hidden;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .login-brand::before {
-        content: "";
-        position: absolute;
-        top: -50%;
-        right: -20%;
-        width: 600px;
-        height: 600px;
-        background: radial-gradient(circle, rgba(255,255,255,0.10) 0%, transparent 70%);
-        border-radius: 50%;
-    }
-
-    .login-brand::after {
-        content: "";
-        position: absolute;
-        bottom: -30%;
-        left: -10%;
-        width: 400px;
-        height: 400px;
-        background: radial-gradient(circle, rgba(255,255,255,0.08) 0%, transparent 70%);
-        border-radius: 50%;
-    }
-
-    .brand-content {
-        position: relative;
-        z-index: 1;
-        max-width: 500px;
-    }
-
-    .brand-logo-full {
-        max-width: 100%;
-        width: 360px;
-        height: auto;
-        background: white;
-        padding: 24px 32px;
-        border-radius: 20px;
-        margin-bottom: 2rem;
-        box-shadow: 0 16px 40px rgba(0,0,0,0.25);
-    }
-
-    .brand-tagline {
-        font-size: 1.2rem;
-        opacity: 0.95;
-        margin-bottom: 3rem;
-        font-weight: 300;
-        line-height: 1.5;
-    }
-
-    .brand-features {
         display: flex;
         flex-direction: column;
-        gap: 1rem;
-        margin-bottom: 3rem;
-    }
-
-    .feature-item {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        font-size: 0.95rem;
-        opacity: 0.95;
-    }
-
-    .brand-footer {
-        position: absolute;
-        bottom: 2rem;
-        opacity: 0.7;
-    }
-
-    .login-form-side {
-        flex: 1;
-        background: #F5F3F8;
-        display: flex;
         align-items: center;
         justify-content: center;
-        padding: 2rem;
+        gap: 1.5rem;
+        padding: 2rem 1.25rem;
+        background: var(--mud-palette-background);
+        position: relative;
+        overflow: hidden;
+    }
+
+    /* Glow decorativo bem sutil, nos mesmos tons de roxo da marca — nada de gradiente cobrindo a tela toda */
+    .login-page::before,
+    .login-page::after {
+        content: "";
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(10px);
+        z-index: 0;
+    }
+    .login-page::before {
+        width: 480px;
+        height: 480px;
+        top: -180px;
+        right: -140px;
+        background: radial-gradient(circle, rgba(94,53,177,0.16) 0%, transparent 70%);
+    }
+    .login-page::after {
+        width: 380px;
+        height: 380px;
+        bottom: -160px;
+        left: -120px;
+        background: radial-gradient(circle, rgba(156,39,176,0.14) 0%, transparent 70%);
     }
 
     .login-card {
-        background: white;
-        padding: 3rem 2.5rem;
+        position: relative;
+        z-index: 1;
+        background: var(--mud-palette-surface);
+        border: 1px solid var(--mud-palette-lines-default);
         border-radius: 16px;
-        box-shadow: 0 8px 32px rgba(0,0,0,0.08);
+        box-shadow: 0 2px 4px rgba(20,10,30,0.05), 0 16px 40px -16px rgba(20,10,30,0.22);
+        padding: 2.75rem 2.5rem;
         width: 100%;
-        max-width: 440px;
+        max-width: 420px;
+    }
+
+    .login-logo {
+        display: block;
+        width: 148px;
+        height: auto;
+        margin: 0 auto 1.75rem;
     }
 
     .login-title {
-        font-size: 1.75rem;
-        font-weight: 600;
-        color: #1A1A1A;
-        margin: 0 0 0.25rem 0;
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: var(--mud-palette-text-primary);
+        margin: 0 0 0.3rem;
+        text-align: center;
     }
 
     .login-subtitle {
-        color: #6B7280;
-        font-size: 0.95rem;
-        margin-bottom: 2rem;
+        color: var(--mud-palette-text-secondary);
+        font-size: 0.88rem;
+        margin: 0 0 2rem;
+        text-align: center;
     }
 
     .login-submit-btn {
-        width: 100%;
-        background: linear-gradient(135deg, #5E35B1 0%, #9C27B0 100%);
-        color: white;
-        border: none;
-        padding: 14px 24px;
+        text-transform: none;
         font-size: 1rem;
-        font-weight: 600;
-        border-radius: 8px;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        transition: all 0.2s ease;
-        box-shadow: 0 4px 12px rgba(94, 53, 177, 0.35);
-    }
-
-    .login-submit-btn:hover:not(:disabled) {
-        transform: translateY(-1px);
-        box-shadow: 0 6px 18px rgba(94, 53, 177, 0.45);
-    }
-
-    .login-submit-btn:active:not(:disabled) {
-        transform: translateY(0);
-    }
-
-    .login-submit-btn:disabled {
-        opacity: 0.7;
-        cursor: not-allowed;
+        padding-top: 0.7rem;
+        padding-bottom: 0.7rem;
     }
 
     .login-footer-text {
         text-align: center;
-        color: #6B7280;
-        font-size: 0.85rem;
+        color: var(--mud-palette-text-secondary);
+        font-size: 0.82rem;
         margin: 0;
     }
 
     .login-footer-text a {
-        color: #7B1FA2;
+        color: var(--mud-palette-primary);
         text-decoration: none;
         font-weight: 500;
     }
@@ -265,19 +178,42 @@
         text-decoration: underline;
     }
 
-    @@media (max-width: 768px) {
+    .login-copyright {
+        position: relative;
+        z-index: 1;
+        color: var(--mud-palette-text-secondary);
+        font-size: 0.78rem;
+        opacity: 0.8;
+        margin: 0;
+    }
+
+    @@media (max-width: 480px) {
         .login-card {
-            padding: 2rem 1.5rem;
+            padding: 2.25rem 1.5rem;
         }
     }
 </style>
 
 @code {
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
     private string _email = string.Empty;
     private string _senha = string.Empty;
     private bool _showPass;
     private bool _loading;
     private string? _error;
+
+    /// <summary>
+    /// Volta pra tela de onde o usuário veio (ex.: após sessão expirar). Só aceita caminhos
+    /// locais começando com uma única "/" — evita open redirect via returnUrl forjado.
+    /// </summary>
+    private string SafeReturnUrl()
+    {
+        if (string.IsNullOrWhiteSpace(ReturnUrl)) return "/";
+        if (!ReturnUrl.StartsWith('/') || ReturnUrl.StartsWith("//")) return "/";
+        return ReturnUrl;
+    }
 
     private async Task HandleKeyUp(KeyboardEventArgs e)
     {
@@ -309,7 +245,7 @@
         {
             await AuthProvider.SignInAsync(_email.Trim(), _senha);
             Snackbar.Add($"Bem-vindo, {_email}!", Severity.Success);
-            Nav.NavigateTo("/", forceLoad: false);
+            Nav.NavigateTo(SafeReturnUrl(), forceLoad: false);
         }
         catch (ApiException ex)
         {
