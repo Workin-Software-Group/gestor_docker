@@ -80,11 +80,23 @@ button:focus-visible,
 }
 .mud-table-container { border-radius: var(--mud-default-borderradius); }
 
+/* ---------- AppBar: marca com dois pesos, sem competir com os ícones ---------- */
+.brand-title { letter-spacing: 0.01em; }
+.brand-title-suffix { font-weight: 400; opacity: 0.85; }
+
 /* ---------- navegação: item ativo com barra sólida na cor primária ---------- */
 .mud-nav-link-text { white-space: nowrap; }
+.mud-nav-link {
+    border-radius: var(--mud-default-borderradius);
+    transition: background-color .12s ease;
+}
+.mud-nav-link:not(.active):hover {
+    background-color: rgba(20,10,30,0.045);
+}
 .mud-nav-link.active {
     position: relative;
     font-weight: 600;
+    background-color: rgba(var(--mud-palette-primary-rgb), 0.08);
 }
 .mud-nav-link.active::before {
     content: "";
