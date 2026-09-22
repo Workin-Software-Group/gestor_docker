@@ -87,6 +87,23 @@ button:focus-visible,
 /* Chips "outlined" (ex.: tipo de usuário) ficam com o contorno mais discreto que o padrão */
 .mud-chip-outlined { border-width: 1.5px; }
 
+/* ---------- diálogos: título com peso, rodapé destacado do conteúdo ---------- */
+.mud-dialog-title {
+    font-weight: 700;
+    font-size: 1.1rem;
+    padding: 1.4rem 1.5rem 0.6rem;
+}
+.mud-dialog-title .mud-typography { font-weight: 700; }
+.mud-dialog-content {
+    padding: 0.5rem 1.5rem 1.25rem;
+}
+.mud-dialog-actions {
+    padding: 0.9rem 1.5rem;
+    background: rgba(20,10,30,0.025);
+    border-top: 1px solid var(--mud-palette-lines-default);
+    border-radius: 0 0 var(--mud-default-borderradius) var(--mud-default-borderradius);
+}
+
 /* ---------- tabelas: cabeçalho discreto, linhas com respiro ---------- */
 .mud-table-head .mud-table-cell {
     font-size: 0.7rem;
@@ -126,8 +143,19 @@ button:focus-visible,
     background: var(--mud-palette-primary);
 }
 
-/* ---------- inputs: borda mais nítida no foco (reforça a cor primária) ---------- */
-.mud-input-outlined.mud-shrink .mud-input-outlined-border,
+/* ---------- inputs: borda mais suave em repouso, anel de foco na cor primária ----------
+   O contorno padrão do MudBlazor (outlined) é fino e neutro demais pra se destacar — e sem
+   nenhum "anel" de foco, o campo ativo não chamava atenção. Isso é o que mais lembra um
+   template antigo de admin, então recebeu o tratamento mais forte de toda a repaginada. */
+.mud-input-outlined-border {
+    border-color: var(--mud-palette-lines-inputs, rgba(20,10,30,0.18));
+    transition: border-color .12s ease, box-shadow .12s ease;
+}
 .mud-input-outlined:hover .mud-input-outlined-border {
     border-color: rgba(var(--mud-palette-primary-rgb), 0.5);
+}
+.mud-input-outlined.mud-focused .mud-input-outlined-border {
+    border-color: var(--mud-palette-primary) !important;
+    border-width: 2px;
+    box-shadow: 0 0 0 3px rgba(var(--mud-palette-primary-rgb), 0.13);
 }

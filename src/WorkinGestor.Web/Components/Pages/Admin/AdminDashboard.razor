@@ -63,7 +63,7 @@ else if (_metrics is not null)
         @if (_metrics.OsPorSemana.Count > 0)
         {
             <MudChart ChartType="ChartType.Line" ChartSeries="@_series" ChartLabels="@_labels"
-                      Width="100%" Height="280px" />
+                      ChartOptions="@_chartOptions" Width="100%" Height="280px" />
         }
         else
         {
@@ -120,6 +120,13 @@ else if (_metrics is not null)
     private string? _error;
     private List<ChartSeries<double>> _series = new();
     private string[] _labels = Array.Empty<string>();
+
+    // Cor e espessura explícitas: sem isso o MudChart usa a paleta default dele, que em
+    // alguns navegadores rendeu com contraste ruim contra o card branco.
+    private readonly ChartOptions _chartOptions = new()
+    {
+        ChartPalette = new[] { "#7B1FA2" },
+    };
 
     protected override async Task OnInitializedAsync()
     {
