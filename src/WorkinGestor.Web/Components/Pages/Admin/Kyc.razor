@@ -25,70 +25,51 @@
                 <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
             }
 
-            <MudGrid>
+            <div class="kyc-grid">
                 @foreach (var item in _items)
                 {
-                    <MudItem xs="12" md="6">
-                        <MudCard Elevation="2">
-                            <MudCardContent>
-                                <div class="d-flex justify-space-between align-center mb-2">
-                                    <MudText Typo="Typo.subtitle1">
-                                        <strong>Usuário:</strong>
-                                        <span style="font-family: monospace; font-size: 0.85em;">@TruncateId(item.UsuarioId)</span>
-                                    </MudText>
-                                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Filled">PENDENTE</MudChip>
-                                </div>
-                                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-                                    Enviado em: @(item.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")
-                                </MudText>
+                    <div class="kyc-card">
+                        <div class="kyc-card-head">
+                            <div class="kyc-icon"><MudIcon Icon="@Icons.Material.Filled.VerifiedUser" /></div>
+                            <div class="kyc-head-text">
+                                <span class="kyc-user mono">@TruncateId(item.UsuarioId)</span>
+                                <span class="kyc-date">Enviado em @(item.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")</span>
+                            </div>
+                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Filled">PENDENTE</MudChip>
+                        </div>
 
-                                <MudGrid Spacing="2">
-                                    <MudItem xs="6">
-                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">Documento</MudText>
-                                        @if (!string.IsNullOrEmpty(item.DocumentoUrl))
-                                        {
-                                            <MudLink Href="@item.DocumentoUrl" Target="_blank">
-                                                <MudIcon Icon="@Icons.Material.Filled.Description" Class="mr-1" />
-                                                Abrir documento
-                                            </MudLink>
-                                        }
-                                        else
-                                        {
-                                            <MudText>—</MudText>
-                                        }
-                                    </MudItem>
-                                    <MudItem xs="6">
-                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">Selfie</MudText>
-                                        @if (!string.IsNullOrEmpty(item.SelfieUrl))
-                                        {
-                                            <MudLink Href="@item.SelfieUrl" Target="_blank">
-                                                <MudIcon Icon="@Icons.Material.Filled.AccountBox" Class="mr-1" />
-                                                Abrir selfie
-                                            </MudLink>
-                                        }
-                                        else
-                                        {
-                                            <MudText>—</MudText>
-                                        }
-                                    </MudItem>
-                                </MudGrid>
-                            </MudCardContent>
-                            <MudCardActions>
-                                <MudButton Color="Color.Error" Variant="Variant.Outlined"
-                                           StartIcon="@Icons.Material.Filled.Close"
-                                           OnClick="@(() => RejectAsync(item))">
-                                    Recusar
-                                </MudButton>
-                                <MudButton Color="Color.Success" Variant="Variant.Filled"
-                                           StartIcon="@Icons.Material.Filled.Check"
-                                           OnClick="@(() => ApproveAsync(item))">
-                                    Aprovar
-                                </MudButton>
-                            </MudCardActions>
-                        </MudCard>
-                    </MudItem>
+                        <div class="kyc-attachments">
+                            @if (!string.IsNullOrEmpty(item.DocumentoUrl))
+                            {
+                                <a href="@item.DocumentoUrl" target="_blank" class="kyc-attachment-link">
+                                    <MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Small" />
+                                    Documento
+                                </a>
+                            }
+                            @if (!string.IsNullOrEmpty(item.SelfieUrl))
+                            {
+                                <a href="@item.SelfieUrl" target="_blank" class="kyc-attachment-link">
+                                    <MudIcon Icon="@Icons.Material.Filled.AccountBox" Size="Size.Small" />
+                                    Selfie
+                                </a>
+                            }
+                        </div>
+
+                        <div class="kyc-actions">
+                            <MudButton Color="Color.Error" Variant="Variant.Outlined"
+                                       StartIcon="@Icons.Material.Filled.Close"
+                                       OnClick="@(() => RejectAsync(item))">
+                                Recusar
+                            </MudButton>
+                            <MudButton Color="Color.Success" Variant="Variant.Filled"
+                                       StartIcon="@Icons.Material.Filled.Check"
+                                       OnClick="@(() => ApproveAsync(item))">
+                                Aprovar
+                            </MudButton>
+                        </div>
+                    </div>
                 }
-            </MudGrid>
+            </div>
 
             <div class="d-flex justify-space-between align-center mt-4">
                 <MudText Typo="Typo.body2" Class="mud-text-secondary">
@@ -111,6 +92,47 @@
         <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
     </NotAuthorized>
 </AuthorizeView>
+
+<style>
+    .kyc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.1rem; }
+    .kyc-card {
+        background: var(--mud-palette-surface);
+        border: 1px solid var(--mud-palette-lines-default);
+        border-radius: 14px;
+        box-shadow: 0 1px 2px rgba(20,10,30,0.05);
+        padding: 1.25rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+    .kyc-card-head { display: flex; align-items: flex-start; gap: 0.85rem; }
+    .kyc-icon {
+        flex-shrink: 0;
+        width: 42px; height: 42px;
+        border-radius: 11px;
+        background: rgba(var(--mud-palette-warning-rgb), 0.16);
+        color: var(--mud-palette-warning-darken);
+        display: flex; align-items: center; justify-content: center;
+    }
+    .kyc-head-text { display: flex; flex-direction: column; gap: 0.15rem; flex: 1; min-width: 0; }
+    .kyc-user { font-weight: 700; font-size: 0.92rem; color: var(--mud-palette-text-primary); }
+    .kyc-date { font-size: 0.78rem; color: var(--mud-palette-text-secondary); }
+
+    .kyc-attachments { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+    .kyc-attachment-link {
+        display: inline-flex; align-items: center; gap: 0.4rem;
+        font-size: 0.82rem; font-weight: 600;
+        color: var(--mud-palette-primary-darken);
+        background: rgba(var(--mud-palette-primary-rgb), 0.08);
+        border-radius: 999px;
+        padding: 0.4rem 0.9rem;
+        text-decoration: none;
+        transition: background-color .12s ease;
+    }
+    .kyc-attachment-link:hover { background: rgba(var(--mud-palette-primary-rgb), 0.15); }
+
+    .kyc-actions { display: flex; gap: 0.6rem; margin-top: auto; padding-top: 0.25rem; }
+</style>
 
 @code {
     private readonly KycListFilter _filter = new() { Limit = 20 };
