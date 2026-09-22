@@ -7,16 +7,12 @@
 <AuthorizeView>
     <Authorized>
         <AdminBreadcrumb Current="Notificações" />
-        <div class="d-flex justify-space-between align-center mb-2">
-            <MudText Typo="Typo.h4">Notificações</MudText>
+        <PageHeader Title="Notificações" Subtitle="Avisos sobre eventos da sua conta na plataforma.">
             <MudButton StartIcon="@Icons.Material.Filled.DoneAll" Variant="Variant.Outlined"
                        OnClick="@MarkAllReadAsync" Disabled="@(_loading || _items.All(i => i.Lida))">
                 Marcar todas como lidas
             </MudButton>
-        </div>
-        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
-            Avisos sobre eventos da sua conta na plataforma.
-        </MudText>
+        </PageHeader>
 
         <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
             <MudGrid Spacing="2">

@@ -6,10 +6,8 @@
 
 <AuthorizeView>
     <Authorized Context="auth">
-        <MudText Typo="Typo.h4" Class="mb-2">Meu Perfil</MudText>
-        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
-            Gerencie seus dados pessoais e configurações de segurança.
-        </MudText>
+        <AdminBreadcrumb Current="Meu Perfil" />
+        <PageHeader Title="Meu Perfil" Subtitle="Gerencie seus dados pessoais e configurações de segurança." />
 
         @if (_profile is null && _loadError is null)
         {

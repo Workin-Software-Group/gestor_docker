@@ -2,10 +2,11 @@
 @inject IMetricsService MetricsService
 @inject ISnackbar Snackbar
 
-<MudText Typo="Typo.h4" Class="mb-2">Dashboard Administrativo</MudText>
-<MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
-    Visão geral da plataforma nos últimos 30 dias.
-</MudText>
+<div class="dash-header">
+    <span class="dash-eyebrow">Visão geral</span>
+    <h1 class="dash-title">Dashboard Administrativo</h1>
+    <p class="dash-subtitle">Como a plataforma está indo nos últimos 30 dias.</p>
+</div>
 
 @if (_loading)
 {
@@ -19,58 +20,106 @@ else if (_error is not null)
 }
 else if (_metrics is not null)
 {
-    <MudGrid>
-        <MudItem xs="12" sm="6" md="4" lg="3">
-            <KpiCard Title="Usuários Ativos"
-                    Value="@_metrics.UsuariosAtivos.ToString("N0")"
-                    Icon="@Icons.Material.Filled.People"
-                    Color="Color.Primary" />
-        </MudItem>
-        <MudItem xs="12" sm="6" md="4" lg="3">
-            <KpiCard Title="OS no Mês"
-                    Value="@_metrics.OrdensUltimoMes.ToString("N0")"
-                    Icon="@Icons.Material.Filled.Assignment"
-                    Color="Color.Info" />
-        </MudItem>
-        <MudItem xs="12" sm="6" md="4" lg="3">
-            <KpiCard Title="Volume no Mês"
-                    Value="@_metrics.VolumeFinanceiroMes.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))"
-                    Icon="@Icons.Material.Filled.AttachMoney"
-                    Color="Color.Success" />
-        </MudItem>
-        <MudItem xs="12" sm="6" md="4" lg="3">
-            <KpiCard Title="Taxa de Conclusão"
-                    Value="@($"{_metrics.TaxaConclusao:0.00}%")"
-                    Icon="@Icons.Material.Filled.CheckCircle"
-                    Color="Color.Tertiary" />
-        </MudItem>
-        <MudItem xs="12" sm="6" md="4" lg="3">
-            <KpiCard Title="Disputas Abertas"
-                    Value="@_metrics.DisputasAbertas.ToString("N0")"
-                    Icon="@Icons.Material.Filled.Gavel"
-                    Color="@(_metrics.DisputasAbertas > 0 ? Color.Warning : Color.Default)" />
-        </MudItem>
-        <MudItem xs="12" sm="6" md="4" lg="3">
-            <KpiCard Title="KYC Pendentes"
-                    Value="@_metrics.KycPendentes.ToString("N0")"
-                    Icon="@Icons.Material.Filled.VerifiedUser"
-                    Color="@(_metrics.KycPendentes > 0 ? Color.Warning : Color.Default)" />
-        </MudItem>
-    </MudGrid>
+    <div class="kpi-grid">
+        <KpiCard Title="Usuários Ativos"
+                Value="@_metrics.UsuariosAtivos.ToString("N0")"
+                Icon="@Icons.Material.Filled.People"
+                Color="Color.Primary"
+                Href="/admin/users" />
+        <KpiCard Title="OS no Mês"
+                Value="@_metrics.OrdensUltimoMes.ToString("N0")"
+                Icon="@Icons.Material.Filled.Assignment"
+                Color="Color.Info"
+                Href="/admin/orders" />
+        <KpiCard Title="Volume no Mês"
+                Value="@_metrics.VolumeFinanceiroMes.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))"
+                Icon="@Icons.Material.Filled.AttachMoney"
+                Color="Color.Success"
+                Href="/admin/transactions" />
+        <KpiCard Title="Taxa de Conclusão"
+                Value="@($"{_metrics.TaxaConclusao:0.00}%")"
+                Icon="@Icons.Material.Filled.CheckCircle"
+                Color="Color.Tertiary"
+                Href="/admin/orders" />
+        <KpiCard Title="Disputas Abertas"
+                Value="@_metrics.DisputasAbertas.ToString("N0")"
+                Icon="@Icons.Material.Filled.Gavel"
+                Color="@(_metrics.DisputasAbertas > 0 ? Color.Warning : Color.Default)"
+                Href="/admin/disputes" />
+        <KpiCard Title="KYC Pendentes"
+                Value="@_metrics.KycPendentes.ToString("N0")"
+                Icon="@Icons.Material.Filled.VerifiedUser"
+                Color="@(_metrics.KycPendentes > 0 ? Color.Warning : Color.Default)"
+                Href="/admin/kyc" />
+    </div>
 
-    <MudPaper Elevation="0" Class="pa-4 mt-6" Outlined="true">
-        <MudText Typo="Typo.h6" Class="mb-2">Próximas implementações</MudText>
-        <MudText Typo="Typo.body2" Class="mud-text-secondary">
-            Esta é a primeira versão do painel — as áreas de Usuários, KYC, Disputas, Saques, Ordens,
-            Transações e Categorias terão tabelas com paginação, filtros e ações nas próximas sprints.
-        </MudText>
-    </MudPaper>
+    <div class="dash-chart-card">
+        <div class="dash-chart-head">
+            <div>
+                <h2 class="dash-chart-title">Ordens de serviço por semana</h2>
+                <span class="dash-chart-caption">Últimas 12 semanas</span>
+            </div>
+        </div>
+        @if (_metrics.OsPorSemana.Count > 0)
+        {
+            <MudChart ChartType="ChartType.Line" ChartSeries="@_series" ChartLabels="@_labels"
+                      Width="100%" Height="280px" />
+        }
+        else
+        {
+            <EmptyState Icon="@Icons.Material.Filled.ShowChart" Text="Sem ordens de serviço no período." />
+        }
+    </div>
 }
+
+<style>
+    .dash-header { margin-bottom: 1.75rem; }
+    .dash-eyebrow {
+        display: block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--mud-palette-primary);
+        margin-bottom: 0.4rem;
+    }
+    .dash-title {
+        font-size: 1.85rem;
+        font-weight: 800;
+        margin: 0 0 0.3rem;
+        color: var(--mud-palette-text-primary);
+    }
+    .dash-subtitle {
+        margin: 0;
+        color: var(--mud-palette-text-secondary);
+        font-size: 0.92rem;
+    }
+
+    .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 1.1rem;
+        margin-bottom: 1.75rem;
+    }
+
+    .dash-chart-card {
+        background: var(--mud-palette-surface);
+        border: 1px solid var(--mud-palette-lines-default);
+        border-radius: 14px;
+        padding: 1.5rem;
+        box-shadow: 0 1px 2px rgba(20,10,30,0.05);
+    }
+    .dash-chart-head { margin-bottom: 1.25rem; }
+    .dash-chart-title { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.15rem; }
+    .dash-chart-caption { font-size: 0.8rem; color: var(--mud-palette-text-secondary); }
+</style>
 
 @code {
     private DashboardMetrics? _metrics;
     private bool _loading = true;
     private string? _error;
+    private List<ChartSeries<double>> _series = new();
+    private string[] _labels = Array.Empty<string>();
 
     protected override async Task OnInitializedAsync()
     {
@@ -84,6 +133,7 @@ else if (_metrics is not null)
         try
         {
             _metrics = await MetricsService.GetDashboardAsync();
+            BuildChartData();
         }
         catch (ApiException ex)
         {
@@ -97,5 +147,23 @@ else if (_metrics is not null)
         {
             _loading = false;
         }
+    }
+
+    private void BuildChartData()
+    {
+        if (_metrics is null) return;
+
+        _labels = _metrics.OsPorSemana
+            .Select(w => w.Semana.ToString("dd/MM"))
+            .ToArray();
+
+        _series = new List<ChartSeries<double>>
+        {
+            new ChartSeries<double>
+            {
+                Name = "Ordens de serviço",
+                Data = _metrics.OsPorSemana.Select(w => (double)w.Quantidade).ToArray(),
+            },
+        };
     }
 }

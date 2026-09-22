@@ -7,10 +7,8 @@
 
 <AuthorizeView Roles="Admin">
     <Authorized>
-        <MudText Typo="Typo.h4" Class="mb-2">Verificações de Identidade (KYC)</MudText>
-        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
-            Aprove ou recuse documentos enviados pelos prestadores para validação.
-        </MudText>
+        <AdminBreadcrumb Current="Verificações (KYC)" />
+        <PageHeader Title="Verificações de Identidade (KYC)" Subtitle="Aprove ou recuse documentos enviados pelos prestadores para validação." />
 
         @if (_error is not null)
         {

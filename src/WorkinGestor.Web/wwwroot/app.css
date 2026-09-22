@@ -58,17 +58,34 @@ button:focus-visible,
     box-shadow: 0 2px 8px rgba(var(--mud-palette-error-rgb), 0.25);
 }
 
-/* ---------- badges de status (MudChip) — mesma cor, peso maior, mais compacto ---------- */
+/* ---------- cabeçalho de página (PageHeader.razor) — usado em toda tela ---------- */
+.page-header { margin-bottom: 1.75rem; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.page-title { font-size: 1.6rem; font-weight: 800; margin: 0 0 0.3rem; color: var(--mud-palette-text-primary); width: 100%; }
+.page-subtitle { margin: 0; color: var(--mud-palette-text-secondary); font-size: 0.9rem; max-width: 68ch; }
+.page-header-actions { flex-shrink: 0; }
+
+/* ---------- badges de status (MudChip) — "tonal", não mais o chip sólido clássico ---------- */
 .mud-chip.mud-chip-size-small {
     font-weight: 700;
     font-size: 0.7rem;
     letter-spacing: 0.02em;
-    height: 22px;
+    height: 24px;
+    border-radius: 999px;
 }
 .mud-chip-filled.mud-chip-color-default {
     background-color: rgba(20,10,30,0.06);
     color: var(--mud-palette-text-secondary);
 }
+.mud-chip-filled.mud-chip-color-primary   { background-color: rgba(var(--mud-palette-primary-rgb), 0.14);   color: var(--mud-palette-primary-darken); }
+.mud-chip-filled.mud-chip-color-secondary { background-color: rgba(var(--mud-palette-secondary-rgb), 0.16); color: var(--mud-palette-secondary-darken); }
+.mud-chip-filled.mud-chip-color-tertiary  { background-color: rgba(var(--mud-palette-tertiary-rgb), 0.16);  color: var(--mud-palette-tertiary-darken); }
+.mud-chip-filled.mud-chip-color-success   { background-color: rgba(var(--mud-palette-success-rgb), 0.16);   color: var(--mud-palette-success-darken); }
+.mud-chip-filled.mud-chip-color-error     { background-color: rgba(var(--mud-palette-error-rgb), 0.14);     color: var(--mud-palette-error-darken); }
+.mud-chip-filled.mud-chip-color-warning   { background-color: rgba(var(--mud-palette-warning-rgb), 0.18);   color: var(--mud-palette-warning-darken); }
+.mud-chip-filled.mud-chip-color-info      { background-color: rgba(var(--mud-palette-info-rgb), 0.14);      color: var(--mud-palette-info-darken); }
+
+/* Chips "outlined" (ex.: tipo de usuário) ficam com o contorno mais discreto que o padrão */
+.mud-chip-outlined { border-width: 1.5px; }
 
 /* ---------- tabelas: cabeçalho discreto, linhas com respiro ---------- */
 .mud-table-head .mud-table-cell {

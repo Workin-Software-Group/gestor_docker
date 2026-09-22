@@ -1,20 +1,121 @@
 @namespace WorkinGestor.Web.Components
+@inject NavigationManager Nav
 
-<MudCard Elevation="2" Class="h-100">
-    <MudCardContent>
-        <div class="d-flex justify-space-between align-start">
-            <div>
-                <MudText Typo="Typo.overline" Class="mud-text-secondary">@Title</MudText>
-                <MudText Typo="Typo.h4" Class="mt-1">@Value</MudText>
-            </div>
-            <MudIcon Icon="@Icon" Color="@Color" Size="Size.Large" />
-        </div>
-    </MudCardContent>
-</MudCard>
+<div class="kpi-card @(Href is null ? "" : "kpi-clickable")"
+     @onclick="@HandleClick" role="@(Href is null ? null : "link")" tabindex="@(Href is null ? null : "0")"
+     @onkeyup="@HandleKeyUp">
+    <div class="kpi-icon" style="background:@_iconBg; color:@_iconFg;">
+        <MudIcon Icon="@Icon" Size="Size.Medium" />
+    </div>
+    <div class="kpi-body">
+        <span class="kpi-label">@Title</span>
+        <span class="kpi-value">@Value</span>
+    </div>
+</div>
+
+<style>
+    .kpi-card {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        height: 100%;
+        background: var(--mud-palette-surface);
+        border: 1px solid var(--mud-palette-lines-default);
+        border-radius: 14px;
+        padding: 1.25rem 1.35rem;
+        box-shadow: 0 1px 2px rgba(20,10,30,0.05);
+    }
+    .kpi-clickable {
+        cursor: pointer;
+        transition: box-shadow 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+    }
+    .kpi-clickable:hover {
+        box-shadow: 0 6px 20px -6px rgba(20,10,30,0.18);
+        transform: translateY(-2px);
+        border-color: transparent;
+    }
+    .kpi-clickable:focus-visible {
+        outline: 2px solid var(--mud-palette-primary);
+        outline-offset: 2px;
+    }
+    .kpi-icon {
+        flex-shrink: 0;
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .kpi-body {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        min-width: 0;
+    }
+    .kpi-label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mud-palette-text-secondary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .kpi-value {
+        font-size: 1.65rem;
+        font-weight: 700;
+        line-height: 1.2;
+        font-variant-numeric: tabular-nums;
+        color: var(--mud-palette-text-primary);
+    }
+</style>
 
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string Value { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string Icon { get; set; } = string.Empty;
     [Parameter] public Color Color { get; set; } = Color.Primary;
+
+    /// <summary>Se definido, o card vira um atalho clicável (e navegável por teclado) pra essa rota.</summary>
+    [Parameter] public string? Href { get; set; }
+
+    private string _iconBg = string.Empty;
+    private string _iconFg = string.Empty;
+
+    protected override void OnParametersSet()
+    {
+        var rgbVar = Color switch
+        {
+            Color.Success => "--mud-palette-success-rgb",
+            Color.Error => "--mud-palette-error-rgb",
+            Color.Warning => "--mud-palette-warning-rgb",
+            Color.Info => "--mud-palette-info-rgb",
+            Color.Tertiary => "--mud-palette-tertiary-rgb",
+            Color.Default => null,
+            _ => "--mud-palette-primary-rgb",
+        };
+
+        if (rgbVar is null)
+        {
+            _iconBg = "rgba(20,10,30,0.06)";
+            _iconFg = "var(--mud-palette-text-secondary)";
+        }
+        else
+        {
+            _iconBg = $"rgba(var({rgbVar}), 0.14)";
+            _iconFg = $"rgb(var({rgbVar}))";
+        }
+    }
+
+    private void HandleClick()
+    {
+        if (Href is not null) Nav.NavigateTo(Href);
+    }
+
+    private void HandleKeyUp(KeyboardEventArgs e)
+    {
+        if (Href is not null && (e.Key == "Enter" || e.Key == " ")) Nav.NavigateTo(Href);
+    }
 }
