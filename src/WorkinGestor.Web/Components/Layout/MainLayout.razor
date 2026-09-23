@@ -5,8 +5,9 @@
 @inject INotificationService NotificationService
 @inject WorkinApiClient Api
 @inject ISnackbar Snackbar
+@inject IJSRuntime JS
 
-<MudThemeProvider Theme="@WorkinTheme.Theme" IsDarkMode="false" />
+<MudThemeProvider Theme="@WorkinTheme.Theme" IsDarkMode="@_isDarkMode" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
@@ -23,6 +24,11 @@
         <MudSpacer />
         <AuthorizeView>
             <Authorized>
+                <MudTooltip Text="@(_isDarkMode ? "Modo claro" : "Modo escuro")">
+                    <MudIconButton Icon="@(_isDarkMode ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
+                                   Color="Color.Inherit" OnClick="@ToggleDarkModeAsync" />
+                </MudTooltip>
+
                 <MudTooltip Text="Notificações">
                     <MudBadge Content="@_unreadBadgeText" Color="Color.Error" Overlap="true"
                               Visible="@(_unreadCount > 0)" Class="mr-2">
@@ -84,6 +90,7 @@
 @code {
     private bool _drawerOpen = true;
     private bool _initialized;
+    private bool _isDarkMode;
     private int _unreadCount;
     private string _unreadBadgeText => _unreadCount > 20 ? "20+" : _unreadCount.ToString();
 
@@ -98,9 +105,17 @@
         {
             await AuthStateProvider.TryRestoreSessionAsync();
             _initialized = true;
+            var savedTheme = await JS.InvokeAsync<string>("workinTheme.get");
+            _isDarkMode = savedTheme == "dark";
             await LoadUnreadCountAsync();
             StateHasChanged();
         }
+    }
+
+    private async Task ToggleDarkModeAsync()
+    {
+        _isDarkMode = !_isDarkMode;
+        await JS.InvokeVoidAsync("workinTheme.set", _isDarkMode ? "dark" : "light");
     }
 
     private void HandleUnauthorized()

@@ -26,4 +26,14 @@ internal sealed class KycService : IKycService
             $"kyc/{Uri.EscapeDataString(kycId)}/reject",
             new { motivo },
             ct);
+
+    public async Task<string> GetFileDataUrlAsync(string caminho, CancellationToken ct = default)
+    {
+        // caminho vem do backend como "kyc/<usuario_id>/<arquivo>"
+        var relativo = caminho.TrimStart('/');
+        if (relativo.StartsWith("kyc/", StringComparison.OrdinalIgnoreCase))
+            relativo = relativo["kyc/".Length..];
+        var (bytes, contentType) = await _api.GetBytesAsync("kyc/files/" + relativo, ct);
+        return $"data:{contentType};base64,{Convert.ToBase64String(bytes)}";
+    }
 }

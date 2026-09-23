@@ -102,6 +102,16 @@ public sealed class WorkinApiClient
             ?? throw new ApiException(response.StatusCode, "EMPTY_RESPONSE", "Resposta vazia da API");
     }
 
+    /// <summary>GET de arquivo binário (ex.: foto de KYC). Retorna bytes + content-type.</summary>
+    public async Task<(byte[] Bytes, string ContentType)> GetBytesAsync(string path, CancellationToken ct = default)
+    {
+        using var request = await CreateAuthorizedRequestAsync(HttpMethod.Get, path);
+        using var response = await _http.SendAsync(request, ct);
+        await EnsureSuccessAsync(response, ct);
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        return (bytes, response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream");
+    }
+
     /// <summary>POST com body JSON, retornando o conteúdo de "data".</summary>
     public async Task<TResponse> PostAsync<TResponse>(string path, object? body, CancellationToken ct = default)
     {

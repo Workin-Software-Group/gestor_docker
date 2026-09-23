@@ -43,6 +43,33 @@ public static class WorkinTheme
             ActionDefault = "#6B7280",
         },
 
+        PaletteDark = new PaletteDark
+        {
+            Primary = "#C084FC",
+            Secondary = "#FF8A65",
+            Tertiary = "#4DD9BB",
+            Success = "#69F0AE",
+            Error = "#FF6E6E",
+            Warning = "#FFB74D",
+            Info = "#64B5F6",
+
+            Background = "#121017",
+            Surface = "#1E1B26",
+            AppbarBackground = "#2E2340",
+            AppbarText = "#FFFFFF",
+            DrawerBackground = "#1E1B26",
+            DrawerText = "#E5E1EA",
+            DrawerIcon = "#E5E1EA",
+
+            TextPrimary = "#F0EDF5",
+            TextSecondary = "#A9A3B5",
+
+            LinesDefault = "rgba(255,255,255,0.09)",
+            TableLines = "rgba(255,255,255,0.09)",
+            Divider = "rgba(255,255,255,0.09)",
+            ActionDefault = "#A9A3B5",
+        },
+
         Typography = new Typography
         {
             Default = new DefaultTypography

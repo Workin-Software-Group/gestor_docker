@@ -1,7 +1,9 @@
 @page "/admin/kyc"
+@implements IAsyncDisposable
 @inject IKycService KycService
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject IJSRuntime JS
 
 <PageTitle>Verificações (KYC) · Workin Gestor</PageTitle>
 
@@ -41,29 +43,11 @@
                         <div class="kyc-attachments">
                             @if (!string.IsNullOrEmpty(item.DocumentoUrl))
                             {
-                                <a href="@item.DocumentoUrl" target="_blank" class="kyc-thumb"
-                                   title="Abrir documento em nova aba">
-                                    <img src="@item.DocumentoUrl" alt="Documento" loading="lazy"
-                                         onerror="this.closest('.kyc-thumb').classList.add('kyc-thumb-broken')" />
-                                    <span class="kyc-thumb-label">
-                                        <MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Small" />
-                                        Documento
-                                    </span>
-                                    <span class="kyc-thumb-broken-badge">Indisponível</span>
-                                </a>
+                                @Thumb(item.DocumentoUrl, Icons.Material.Filled.Description, "Documento")
                             }
                             @if (!string.IsNullOrEmpty(item.SelfieUrl))
                             {
-                                <a href="@item.SelfieUrl" target="_blank" class="kyc-thumb"
-                                   title="Abrir selfie em nova aba">
-                                    <img src="@item.SelfieUrl" alt="Selfie" loading="lazy"
-                                         onerror="this.closest('.kyc-thumb').classList.add('kyc-thumb-broken')" />
-                                    <span class="kyc-thumb-label">
-                                        <MudIcon Icon="@Icons.Material.Filled.AccountBox" Size="Size.Small" />
-                                        Selfie
-                                    </span>
-                                    <span class="kyc-thumb-broken-badge">Indisponível</span>
-                                </a>
+                                @Thumb(item.SelfieUrl, Icons.Material.Filled.AccountBox, "Selfie")
                             }
                         </div>
 
@@ -142,13 +126,15 @@
         text-decoration: none;
         color: var(--mud-palette-text-secondary);
     }
-    .kyc-thumb img {
+    .kyc-thumb img, .kyc-thumb-box {
         width: 96px; height: 96px; object-fit: cover; border-radius: 10px;
         border: 1px solid var(--mud-palette-lines-default);
         background: rgba(20,10,30,0.04);
         transition: border-color .12s ease;
     }
-    .kyc-thumb:hover img { border-color: rgba(var(--mud-palette-primary-rgb), 0.5); }
+    .kyc-thumb-box { display: flex; align-items: center; justify-content: center; }
+    .kyc-thumb:hover img, .kyc-thumb:hover .kyc-thumb-box { border-color: rgba(var(--mud-palette-primary-rgb), 0.5); }
+    .kyc-thumb-loading { pointer-events: none; cursor: default; }
     .kyc-thumb-label {
         display: flex; align-items: center; gap: 0.3rem;
         font-size: 0.74rem; font-weight: 600;
@@ -156,7 +142,7 @@
     .kyc-thumb-broken-badge { display: none; }
 
     .kyc-thumb-broken { pointer-events: none; cursor: default; }
-    .kyc-thumb-broken img { visibility: hidden; }
+    .kyc-thumb-broken img, .kyc-thumb-broken .kyc-thumb-box { visibility: hidden; }
     .kyc-thumb-broken .kyc-thumb-label { visibility: hidden; }
     .kyc-thumb-broken::before {
         content: "";
@@ -261,4 +247,101 @@
 
     private static string TruncateId(string? id) =>
         string.IsNullOrEmpty(id) ? "—" : (id.Length > 12 ? id[..12] + "…" : id);
+
+    private static bool IsPdfUrl(string? url)
+    {
+        if (string.IsNullOrEmpty(url)) return false;
+        var path = url.Split('?', '#')[0];
+        return path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsAbsoluteUrl(string url) =>
+        url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+        url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+
+    // Anexos resolvidos (caminho do backend -> URL exibível). Caminhos "kyc/..." são privados:
+    // baixados pela API com o token do admin e convertidos em blob: no navegador. URLs http
+    // absolutas (dados antigos) continuam sendo usadas direto.
+    private sealed record Anexo(string? Url, bool IsPdf, bool Falhou);
+    private readonly Dictionary<string, Anexo> _anexos = new();
+    private readonly HashSet<string> _carregando = new();
+    private readonly List<string> _blobUrls = new();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // JS interop só funciona após o render interativo, por isso o download fica aqui.
+        foreach (var caminho in _items.SelectMany(i => new[] { i.DocumentoUrl, i.SelfieUrl }))
+        {
+            if (!string.IsNullOrEmpty(caminho) && !_anexos.ContainsKey(caminho) && _carregando.Add(caminho))
+                _ = CarregarAnexoAsync(caminho);
+        }
+    }
+
+    private async Task CarregarAnexoAsync(string caminho)
+    {
+        try
+        {
+            if (IsAbsoluteUrl(caminho))
+            {
+                _anexos[caminho] = new Anexo(caminho, IsPdfUrl(caminho), false);
+            }
+            else
+            {
+                var dataUrl = await KycService.GetFileDataUrlAsync(caminho);
+                var blobUrl = await JS.InvokeAsync<string>("workinFiles.toBlobUrl", dataUrl);
+                _blobUrls.Add(blobUrl);
+                var isPdf = dataUrl.StartsWith("data:application/pdf", StringComparison.OrdinalIgnoreCase) || IsPdfUrl(caminho);
+                _anexos[caminho] = new Anexo(blobUrl, isPdf, false);
+            }
+        }
+        catch (Exception)
+        {
+            _anexos[caminho] = new Anexo(null, IsPdfUrl(caminho), true);
+        }
+        finally
+        {
+            _carregando.Remove(caminho);
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private RenderFragment Thumb(string caminho, string icone, string rotulo) => __builder =>
+    {
+        _anexos.TryGetValue(caminho, out var anexo);
+        var classes = "kyc-thumb"
+            + (anexo is null ? " kyc-thumb-loading" : "")
+            + (anexo?.Falhou == true ? " kyc-thumb-broken" : "");
+        var texto = anexo?.IsPdf == true ? $"{rotulo} (PDF)" : rotulo;
+
+        <a href="@anexo?.Url" target="_blank" rel="noopener" class="@classes"
+           title="@($"Abrir {texto.ToLowerInvariant()} em nova aba")">
+            @if (anexo is null)
+            {
+                <div class="kyc-thumb-box"><MudProgressCircular Size="Size.Small" Indeterminate="true" /></div>
+            }
+            else if (anexo.IsPdf)
+            {
+                <div class="kyc-thumb-box">
+                    <MudIcon Icon="@Icons.Material.Filled.PictureAsPdf" Size="Size.Large" Color="Color.Error" />
+                </div>
+            }
+            else
+            {
+                <img src="@anexo.Url" alt="@rotulo" loading="lazy"
+                     onerror="this.closest('.kyc-thumb').classList.add('kyc-thumb-broken')" />
+            }
+            <span class="kyc-thumb-label">
+                <MudIcon Icon="@icone" Size="Size.Small" />
+                @texto
+            </span>
+            <span class="kyc-thumb-broken-badge">Indisponível</span>
+        </a>
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_blobUrls.Count == 0) return;
+        try { await JS.InvokeVoidAsync("workinFiles.revoke", _blobUrls); }
+        catch (JSDisconnectedException) { /* circuito já caiu; o navegador libera sozinho */ }
+    }
 }
