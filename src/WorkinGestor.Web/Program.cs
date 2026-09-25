@@ -19,6 +19,9 @@ builder.Services.AddCascadingAuthenticationState();
 // Infraestrutura: HttpClient, IAuthService, ITokenStorage, WorkinAuthStateProvider
 builder.Services.AddWorkinInfrastructure(builder.Configuration);
 
+// Contador de notificações não lidas compartilhado entre o sino da AppBar e a tela de Notificações
+builder.Services.AddScoped<UnreadNotificationsState>();
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())

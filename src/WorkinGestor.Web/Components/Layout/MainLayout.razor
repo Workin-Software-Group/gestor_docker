@@ -2,7 +2,7 @@
 @inherits LayoutComponentBase
 @inject WorkinAuthStateProvider AuthStateProvider
 @inject NavigationManager Navigation
-@inject INotificationService NotificationService
+@inject UnreadNotificationsState Unread
 @inject WorkinApiClient Api
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -30,8 +30,8 @@
                 </MudTooltip>
 
                 <MudTooltip Text="Notificações">
-                    <MudBadge Content="@_unreadBadgeText" Color="Color.Error" Overlap="true"
-                              Visible="@(_unreadCount > 0)" Class="mr-2">
+                    <MudBadge Content="@Unread.BadgeText" Color="Color.Error" Overlap="true"
+                              Visible="@(Unread.Count > 0)" Class="mr-2">
                         <MudIconButton Icon="@Icons.Material.Filled.Notifications" Color="Color.Inherit"
                                        OnClick="@(() => Navigation.NavigateTo("/notificacoes"))" />
                     </MudBadge>
@@ -76,7 +76,11 @@
             {
                 <AuthorizeView>
                     <Authorized>
-                        @Body
+                        @* Páginas com cores fora do tema do MudBlazor (ex.: paleta do gráfico)
+                           precisam saber o modo atual pra escolher uma cor com contraste. *@
+                        <CascadingValue Value="@_isDarkMode" Name="IsDarkMode">
+                            <div class="page-enter" @key="@_currentPath">@Body</div>
+                        </CascadingValue>
                     </Authorized>
                     <NotAuthorized>
                         <RedirectToLogin />
@@ -91,13 +95,14 @@
     private bool _drawerOpen = true;
     private bool _initialized;
     private bool _isDarkMode;
-    private int _unreadCount;
-    private string _unreadBadgeText => _unreadCount > 20 ? "20+" : _unreadCount.ToString();
 
     protected override void OnInitialized()
     {
         Api.OnUnauthorized += HandleUnauthorized;
+        Unread.Changed += HandleUnreadChanged;
     }
+
+    private void HandleUnreadChanged() => _ = InvokeAsync(StateHasChanged);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -107,7 +112,7 @@
             _initialized = true;
             var savedTheme = await JS.InvokeAsync<string>("workinTheme.get");
             _isDarkMode = savedTheme == "dark";
-            await LoadUnreadCountAsync();
+            await Unread.RefreshAsync();
             StateHasChanged();
         }
     }
@@ -131,17 +136,11 @@
     public void Dispose()
     {
         Api.OnUnauthorized -= HandleUnauthorized;
+        Unread.Changed -= HandleUnreadChanged;
     }
 
-    private async Task LoadUnreadCountAsync()
-    {
-        try
-        {
-            var result = await NotificationService.ListAsync(lida: false, limit: 20);
-            _unreadCount = result.Items.Count + (result.HasMore ? 1 : 0); // +1 sinaliza "tem mais" (vira "20+")
-        }
-        catch { /* não bloqueia o layout se a sondagem falhar (ex.: sem sessão ainda) */ }
-    }
+    // Chave do wrapper do @Body: muda a cada rota, recriando a div e reexecutando a animação de entrada.
+    private string _currentPath => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0];
 
     private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
 

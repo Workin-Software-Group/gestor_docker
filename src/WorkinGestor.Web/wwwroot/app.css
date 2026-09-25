@@ -170,3 +170,108 @@ button:focus-visible,
     border-width: 2px;
     box-shadow: 0 0 0 3px rgba(var(--mud-palette-primary-rgb), 0.13);
 }
+
+/* ---------- animações de entrada ----------
+   Suaves e curtas: só pra dar sensação de resposta ao trocar de tela / carregar dados.
+   Quem pediu menos movimento no sistema operacional não vê nenhuma. */
+@keyframes wg-fade-up {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: none; }
+}
+.page-enter { animation: wg-fade-up .28s ease-out both; }
+.wg-stagger > * { animation: wg-fade-up .32s ease-out both; }
+.wg-stagger > *:nth-child(2) { animation-delay: .04s; }
+.wg-stagger > *:nth-child(3) { animation-delay: .08s; }
+.wg-stagger > *:nth-child(4) { animation-delay: .12s; }
+.wg-stagger > *:nth-child(5) { animation-delay: .16s; }
+.wg-stagger > *:nth-child(6) { animation-delay: .20s; }
+
+@keyframes wg-spin { to { transform: rotate(360deg); } }
+.wg-spin { animation: wg-spin .8s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+    .page-enter, .wg-stagger > *, .wg-spin { animation: none; }
+}
+
+/* ---------- card de superfície padrão (dashboard e afins) ---------- */
+.wg-card {
+    background: var(--mud-palette-surface);
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 14px;
+    padding: 1.5rem;
+    box-shadow: 0 1px 2px rgba(20,10,30,0.05);
+}
+.wg-card-title { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.15rem; color: var(--mud-palette-text-primary); }
+.wg-card-caption { font-size: 0.8rem; color: var(--mud-palette-text-secondary); }
+
+/* Texto só para leitores de tela (ex.: cabeçalho "Ações" de coluna só com ícones) */
+.sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+
+/* Termo buscado destacado nos resultados (MudHighlighter) */
+mark {
+    background: rgba(var(--mud-palette-warning-rgb), 0.35);
+    color: inherit;
+    border-radius: 3px;
+    padding: 0 1px;
+}
+
+/* ---------- telas de listagem (painel + barra de filtros + tabela + paginação) ----------
+   Padrão compartilhado por Usuários, Ordens de Serviço e as demais listas administrativas. */
+.list-panel {
+    background: var(--mud-palette-surface);
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 14px;
+    box-shadow: 0 1px 2px rgba(20,10,30,0.05);
+    overflow: hidden;
+}
+.list-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+.list-toolbar .mud-input-control { margin: 0; }
+.list-search { flex: 1 1 260px; max-width: 380px; }
+.list-select { flex: 0 1 200px; }
+.list-toggle { flex: none; }
+.list-clear { text-transform: none; }
+
+.list-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1.25rem 1rem;
+    color: var(--mud-palette-error);
+}
+.list-error span { flex: 1; }
+
+.list-skeleton { padding: 0.25rem 1rem; }
+.list-skeleton-row {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
+.list-table .mud-table-container { border-radius: 0; }
+.list-table .mud-table-cell { padding-top: 0.6rem; padding-bottom: 0.6rem; }
+.list-row { transition: background-color .12s ease; }
+.list-row-clickable { cursor: pointer; }
+
+/* Status em texto com bolinha colorida (mais leve que chip quando há muitas colunas) */
+.status-dot { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; font-weight: 500; }
+.status-dot::before {
+    content: "";
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.status-dot-on { color: var(--mud-palette-success-darken); }
+.status-dot-off { color: var(--mud-palette-text-secondary); }
