@@ -1,9 +1,11 @@
 @page "/login"
 @layout LoginLayout
+@implements IAsyncDisposable
 @inject WorkinAuthStateProvider AuthProvider
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject IJSRuntime JS
 
 <PageTitle>Login · Workin Gestor</PageTitle>
 
@@ -18,79 +20,116 @@
                 Gerencie usuários, verificações de identidade, saques e toda a operação da
                 plataforma em um só lugar.
             </p>
+
+            <ul class="login-features">
+                @foreach (var (icon, title, text) in Features)
+                {
+                    <li>
+                        <span class="login-feature-icon"><MudIcon Icon="@icon" Size="Size.Small" /></span>
+                        <span>
+                            <strong>@title</strong>
+                            <span>@text</span>
+                        </span>
+                    </li>
+                }
+            </ul>
         </div>
     </div>
 
     <div class="login-form-panel">
-        <div class="login-card">
+        <form class="login-card" @onsubmit="@SubmitAsync" @onsubmit:preventDefault="true" novalidate>
             <div class="login-mark">Workin <small>Gestor</small></div>
 
             <h1 class="login-title">Entrar na sua conta</h1>
             <p class="login-subtitle">Acesso restrito à equipe administrativa da Workin.</p>
 
-            <MudTextField @bind-Value="_email"
-                      Label="E-mail"
-                      Variant="Variant.Outlined"
-                      InputType="InputType.Email"
-                      Adornment="Adornment.Start"
-                      AdornmentIcon="@Icons.Material.Filled.AlternateEmail"
-                      Required="true"
-                      RequiredError="Informe seu e-mail."
-                      Immediate="true"
-                      Class="mb-4"
-                      OnKeyUp="@HandleKeyUp" />
-
-        <MudTextField @bind-Value="_senha"
-                      Label="Senha"
-                      Variant="Variant.Outlined"
-                      InputType="@(_showPass ? InputType.Text : InputType.Password)"
-                      Adornment="Adornment.End"
-                      AdornmentIcon="@(_showPass ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
-                      AdornmentAriaLabel="@(_showPass ? "Ocultar senha" : "Mostrar senha")"
-                      OnAdornmentClick="@(() => _showPass = !_showPass)"
-                      Required="true"
-                      RequiredError="Informe sua senha."
-                      Immediate="true"
-                      Class="mb-2"
-                      OnKeyUp="@HandleKeyUp" />
-
-        <div class="d-flex justify-end mb-4">
-            <MudLink Href="#" Underline="Underline.Hover" Typo="Typo.caption"
-                     OnClick="@OpenForgotPasswordAsync">
-                Esqueci minha senha
-            </MudLink>
-        </div>
-
-        @if (_error is not null)
-        {
-            <MudAlert Severity="Severity.Error" Class="mb-4" Dense="true" Icon="@Icons.Material.Filled.ErrorOutline">
-                @_error
-            </MudAlert>
-        }
-
-        <MudButton Color="Color.Primary"
-                   Variant="Variant.Filled"
-                   FullWidth="true"
-                   Size="Size.Large"
-                   Class="login-submit-btn"
-                   OnClick="@SubmitAsync"
-                   Disabled="@_loading">
-            @if (_loading)
+            @if (HasReturnTarget)
             {
-                <MudProgressCircular Size="Size.Small" Indeterminate="true" Color="Color.Inherit" Class="mr-2" />
-                <span>Entrando…</span>
+                <div class="login-notice">
+                    <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" />
+                    <span>Faça login para continuar de onde você parou.</span>
+                </div>
             }
-            else
+
+            <MudTextField @bind-Value="_email" @ref="_emailField"
+                          Label="E-mail"
+                          Variant="Variant.Outlined"
+                          InputType="InputType.Email"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.AlternateEmail"
+                          Immediate="true"
+                          Error="@(EmailError is not null)"
+                          ErrorText="@EmailError"
+                          OnBlur="@(() => _emailTouched = true)"
+                          UserAttributes="@(new Dictionary<string, object> { ["autocomplete"] = "username", ["name"] = "email" })"
+                          Disabled="@_loading"
+                          Class="mb-4" />
+
+            <MudTextField @bind-Value="_senha" @ref="_senhaField"
+                          Label="Senha"
+                          Variant="Variant.Outlined"
+                          InputType="@(_showPass ? InputType.Text : InputType.Password)"
+                          Adornment="Adornment.End"
+                          AdornmentIcon="@(_showPass ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                          AdornmentAriaLabel="@(_showPass ? "Ocultar senha" : "Mostrar senha")"
+                          OnAdornmentClick="@(() => _showPass = !_showPass)"
+                          Immediate="true"
+                          Error="@(_attempted && string.IsNullOrEmpty(_senha))"
+                          ErrorText="Informe sua senha."
+                          UserAttributes="@(new Dictionary<string, object> { ["autocomplete"] = "current-password", ["name"] = "password" })"
+                          Disabled="@_loading"
+                          Class="mb-1" />
+
+            @if (_capsLock)
             {
-                <span>Entrar</span>
-                <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" Class="ml-2" />
+                <div class="login-caps" role="status">
+                    <MudIcon Icon="@Icons.Material.Filled.KeyboardCapslock" Style="font-size: 16px;" />
+                    Caps Lock está ativado
+                </div>
             }
-        </MudButton>
+
+            <div class="login-row">
+                <MudCheckBox T="bool" @bind-Value="_rememberEmail" Dense="true" Size="Size.Small" Color="Color.Primary"
+                             Label="Lembrar meu e-mail" Disabled="@_loading" />
+                @* Botão, não link com Href="#": o Blazor tratava o "#" como navegação pra "/", que
+                   redirecionava de volta ao login e o diálogo nunca chegava a abrir. *@
+                <button type="button" class="login-forgot" @onclick="@OpenForgotPasswordAsync" disabled="@_loading">
+                    Esqueci minha senha
+                </button>
+            </div>
+
+            @if (_error is not null)
+            {
+                @* @key muda a cada tentativa: o alerta é recriado e a animação de "tremida" roda de novo. *@
+                <div class="login-error" @key="_attemptCount" role="alert">
+                    <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Size="Size.Small" />
+                    <span>@_error</span>
+                </div>
+            }
+
+            <MudButton ButtonType="ButtonType.Submit"
+                       Color="Color.Primary"
+                       Variant="Variant.Filled"
+                       FullWidth="true"
+                       Size="Size.Large"
+                       Class="login-submit-btn"
+                       Disabled="@_loading">
+                @if (_loading)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Color="Color.Inherit" Class="mr-2" />
+                    <span>Entrando…</span>
+                }
+                else
+                {
+                    <span>Entrar</span>
+                    <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" Class="ml-2 login-submit-arrow" />
+                }
+            </MudButton>
 
             <p class="login-footer-text mt-5">
                 Precisa de ajuda? <a href="mailto:suporte@workin.com">Contate o suporte</a>
             </p>
-        </div>
+        </form>
 
         <p class="login-copyright">© 2026 Workin · TCC FHO</p>
     </div>
@@ -104,7 +143,9 @@
         background: var(--mud-palette-background);
     }
 
-    /* ---------- painel de marca (metade esquerda) ---------- */
+    /* ---------- painel de marca (metade esquerda) ----------
+       Cores fixas da marca (não as do tema): no modo escuro o primário do tema vira um lilás
+       claro, e o texto branco por cima ficaria ilegível. */
     .login-brand-panel {
         flex: 1 1 44%;
         position: relative;
@@ -112,7 +153,7 @@
         display: flex;
         align-items: center;
         padding: 4rem;
-        background: linear-gradient(155deg, var(--mud-palette-primary-darken) 0%, var(--mud-palette-primary) 55%, var(--mud-palette-primary-lighten) 100%);
+        background: linear-gradient(155deg, #4A148C 0%, #7B1FA2 55%, #9C4DCC 100%);
         color: #fff;
     }
 
@@ -121,6 +162,7 @@
         border-radius: 50%;
         filter: blur(10px);
         z-index: 0;
+        animation: login-float 14s ease-in-out infinite alternate;
     }
     .login-brand-blob-1 {
         width: 420px; height: 420px;
@@ -131,9 +173,15 @@
         width: 340px; height: 340px;
         bottom: -140px; left: -100px;
         background: radial-gradient(circle, rgba(255,112,67,0.22) 0%, transparent 70%);
+        animation-duration: 18s;
+        animation-direction: alternate-reverse;
+    }
+    @@keyframes login-float {
+        from { transform: translate(0, 0) scale(1); }
+        to   { transform: translate(-30px, 25px) scale(1.08); }
     }
 
-    .login-brand-content { position: relative; z-index: 1; max-width: 420px; }
+    .login-brand-content { position: relative; z-index: 1; max-width: 440px; }
 
     .login-wordmark {
         font-size: 1.9rem;
@@ -141,7 +189,7 @@
         letter-spacing: -0.01em;
         margin-bottom: 2.5rem;
     }
-    .login-wordmark-dot { color: var(--mud-palette-secondary); }
+    .login-wordmark-dot { color: #FF7043; }
 
     .login-brand-title {
         font-size: 2rem;
@@ -154,7 +202,21 @@
         font-size: 1rem;
         line-height: 1.6;
         opacity: 0.88;
-        margin: 0;
+        margin: 0 0 2.25rem;
+    }
+
+    .login-features { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1.1rem; }
+    .login-features li { display: flex; align-items: flex-start; gap: 0.85rem; }
+    .login-features li > span:last-child { display: flex; flex-direction: column; gap: 0.1rem; }
+    .login-features strong { font-size: 0.92rem; }
+    .login-features li > span:last-child > span { font-size: 0.82rem; opacity: 0.78; line-height: 1.45; }
+    .login-feature-icon {
+        flex-shrink: 0;
+        width: 34px; height: 34px;
+        border-radius: 10px;
+        display: flex; align-items: center; justify-content: center;
+        background: rgba(255,255,255,0.14);
+        border: 1px solid rgba(255,255,255,0.18);
     }
 
     /* ---------- painel do formulário (metade direita) ---------- */
@@ -171,6 +233,7 @@
     .login-card {
         width: 100%;
         max-width: 400px;
+        animation: wg-fade-up .35s ease-out both;
     }
 
     .login-mark {
@@ -195,7 +258,74 @@
     .login-subtitle {
         color: var(--mud-palette-text-secondary);
         font-size: 0.88rem;
-        margin: 0 0 2rem;
+        margin: 0 0 1.75rem;
+    }
+
+    .login-notice {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 1.25rem;
+        padding: 0.65rem 0.85rem;
+        border-radius: 10px;
+        background: rgba(var(--mud-palette-info-rgb), 0.1);
+        color: var(--mud-palette-text-primary);
+        font-size: 0.84rem;
+    }
+    .login-notice .mud-icon-root { color: var(--mud-palette-info); }
+
+    .login-caps {
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+        margin: 0.1rem 0 0.2rem 0.2rem;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--mud-palette-warning-darken);
+    }
+
+    .login-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.25rem;
+        margin: 0.25rem 0 1.25rem -0.5rem;
+    }
+    .login-row .mud-input-control { margin: 0; }
+    .login-forgot {
+        padding: 0.2rem 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        font-size: 0.85rem;
+        font-weight: 500;
+        color: var(--mud-palette-primary);
+        cursor: pointer;
+    }
+    .login-forgot:hover { text-decoration: underline; }
+    .login-forgot:disabled { opacity: 0.5; cursor: default; }
+
+    .login-error {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        margin-bottom: 1.1rem;
+        padding: 0.7rem 0.85rem;
+        border-radius: 10px;
+        background: rgba(var(--mud-palette-error-rgb), 0.1);
+        border: 1px solid rgba(var(--mud-palette-error-rgb), 0.3);
+        color: var(--mud-palette-error);
+        font-size: 0.86rem;
+        font-weight: 500;
+        animation: login-shake .38s ease-in-out;
+    }
+    @@keyframes login-shake {
+        0%, 100% { transform: translateX(0); }
+        20% { transform: translateX(-6px); }
+        40% { transform: translateX(6px); }
+        60% { transform: translateX(-4px); }
+        80% { transform: translateX(4px); }
     }
 
     .login-submit-btn {
@@ -204,6 +334,8 @@
         padding-top: 0.7rem;
         padding-bottom: 0.7rem;
     }
+    .login-submit-arrow { transition: transform .15s ease; }
+    .login-submit-btn:hover .login-submit-arrow { transform: translateX(3px); }
 
     .login-footer-text {
         text-align: center;
@@ -229,15 +361,15 @@
         margin: 0;
     }
 
+    @@media (prefers-reduced-motion: reduce) {
+        .login-brand-blob, .login-card, .login-error { animation: none; }
+    }
+
     /* Abaixo de ~900px o painel de marca não cabe sem espremer o formulário — vira uma tela
-       só com o form, centralizada, como a versão anterior. */
+       só com o form, centralizada. */
     @@media (max-width: 900px) {
         .login-brand-panel { display: none; }
         .login-form-panel { flex: 1 1 100%; }
-    }
-
-    @@media (max-width: 480px) {
-        .login-brand-panel { padding: 2.5rem; }
     }
 </style>
 
@@ -245,11 +377,82 @@
     [SupplyParameterFromQuery]
     private string? ReturnUrl { get; set; }
 
+    private static readonly (string Icon, string Title, string Text)[] Features =
+    {
+        (Icons.Material.Filled.VerifiedUser, "Verificação de identidade", "Revise documentos e selfies dos prestadores."),
+        (Icons.Material.Filled.Gavel, "Mediação de disputas", "Decida conflitos com divisão de valores."),
+        (Icons.Material.Filled.AccountBalance, "Saques e transações", "Acompanhe escrow, repasses e reembolsos."),
+        (Icons.Material.Filled.History, "Auditoria completa", "Toda ação administrativa fica registrada."),
+    };
+
+    private MudTextField<string>? _emailField;
+    private MudTextField<string>? _senhaField;
+    private DotNetObjectReference<Login>? _selfRef;
+
     private string _email = string.Empty;
     private string _senha = string.Empty;
     private bool _showPass;
     private bool _loading;
+    private bool _attempted;
+    private bool _emailTouched;
+    private bool _rememberEmail;
+    private bool _capsLock;
+    private int _attemptCount;
+    private bool _focusSenha;
     private string? _error;
+
+    private bool HasReturnTarget => !string.IsNullOrWhiteSpace(ReturnUrl) && SafeReturnUrl() != "/";
+
+    private string? EmailError
+    {
+        get
+        {
+            if (!_attempted && !_emailTouched) return null;
+            var email = _email.Trim();
+            if (email.Length == 0) return "Informe seu e-mail.";
+            var at = email.IndexOf('@');
+            if (at < 1 || at != email.LastIndexOf('@') || !email[(at + 1)..].Contains('.') || email.EndsWith('.'))
+                return "E-mail em formato inválido.";
+            return null;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Foco pedido durante o envio só pode ser aplicado depois que os campos voltam a ficar habilitados.
+        if (_focusSenha && !_loading && _senhaField is not null)
+        {
+            _focusSenha = false;
+            await _senhaField.FocusAsync();
+        }
+        if (!firstRender) return;
+        try
+        {
+            _selfRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("workinLogin.watchCapsLock", _selfRef);
+
+            var remembered = await JS.InvokeAsync<string>("workinLogin.getRememberedEmail");
+            if (!string.IsNullOrEmpty(remembered))
+            {
+                _email = remembered;
+                _rememberEmail = true;
+                StateHasChanged();
+                // E-mail já preenchido: o cursor vai direto pra senha.
+                if (_senhaField is not null) await _senhaField.FocusAsync();
+                return;
+            }
+        }
+        catch (JSException) { /* sem JS de apoio: a tela funciona igual, só sem esses extras */ }
+
+        if (_emailField is not null) await _emailField.FocusAsync();
+    }
+
+    [JSInvokable]
+    public void SetCapsLock(bool on)
+    {
+        _capsLock = on;
+        StateHasChanged();
+    }
 
     /// <summary>
     /// Volta pra tela de onde o usuário veio (ex.: após sessão expirar). Só aceita caminhos
@@ -262,36 +465,42 @@
         return ReturnUrl;
     }
 
-    private async Task HandleKeyUp(KeyboardEventArgs e)
-    {
-        if (e.Key == "Enter") await SubmitAsync();
-    }
-
     private async Task OpenForgotPasswordAsync()
     {
+        var parameters = new DialogParameters<ForgotPasswordDialog> { { x => x.InitialEmail, _email } };
         var dialog = await DialogService.ShowAsync<ForgotPasswordDialog>(
-            "Redefinir senha", new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+            "Redefinir senha", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
         var result = await dialog.Result;
         if (result is not null && !result.Canceled)
         {
             Snackbar.Add("Senha redefinida com sucesso. Faça login com a nova senha.", Severity.Success);
+            _senha = string.Empty;
+            if (_senhaField is not null) await _senhaField.FocusAsync();
         }
     }
 
     private async Task SubmitAsync()
     {
+        if (_loading) return;
+        _attempted = true;
         _error = null;
-        if (string.IsNullOrWhiteSpace(_email) || string.IsNullOrWhiteSpace(_senha))
-        {
-            _error = "Informe e-mail e senha.";
-            return;
-        }
+        if (EmailError is not null || string.IsNullOrEmpty(_senha)) return;
 
         _loading = true;
+        _attemptCount++;
         try
         {
-            await AuthProvider.SignInAsync(_email.Trim(), _senha);
-            Snackbar.Add($"Bem-vindo, {_email}!", Severity.Success);
+            var email = _email.Trim();
+            await AuthProvider.SignInAsync(email, _senha);
+
+            try { await JS.InvokeVoidAsync("workinLogin.setRememberedEmail", _rememberEmail ? email : null); }
+            catch (JSException) { /* lembrar e-mail é só conveniência */ }
+
+            var state = await AuthProvider.GetAuthenticationStateAsync();
+            var nome = state.User.Identity?.Name;
+            var primeiroNome = string.IsNullOrWhiteSpace(nome) ? null : nome.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+            Snackbar.Add(primeiroNome is null ? "Bem-vindo!" : $"Bem-vindo, {primeiroNome}!", Severity.Success);
             Nav.NavigateTo(SafeReturnUrl(), forceLoad: false);
         }
         catch (ApiException ex)
@@ -302,6 +511,10 @@
                 "INACTIVE_ACCOUNT" => "Conta desativada. Contate o administrador.",
                 _ => ex.Message,
             };
+            // Senha errada: limpa só a senha e devolve o foco pra ela.
+            _senha = string.Empty;
+            _attempted = false;
+            _focusSenha = true;
         }
         catch (Exception ex)
         {
@@ -311,5 +524,16 @@
         {
             _loading = false;
         }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        // Na pré-renderização o componente é descartado sem nunca ter rodado OnAfterRender
+        // (_selfRef nulo) — e ali JS interop lança InvalidOperationException. Nada a desfazer.
+        if (_selfRef is null) return;
+        try { await JS.InvokeVoidAsync("workinLogin.unwatchCapsLock"); }
+        catch (JSDisconnectedException) { /* circuito já encerrado */ }
+        catch (JSException) { }
+        _selfRef?.Dispose();
     }
 }
