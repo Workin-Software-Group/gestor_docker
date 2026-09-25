@@ -10,126 +10,318 @@
         <AdminBreadcrumb Current="Disputas" />
         <PageHeader Title="Disputas" Subtitle="Mediação de conflitos entre clientes e prestadores em ordens de serviço." />
 
-        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
-            <MudGrid Spacing="2">
-                <MudItem xs="12" sm="6" md="4">
-                    <MudSelect T="string?" Label="Status" Value="@_filter.Status"
-                               ValueChanged="@(v => _filter.Status = v)"
-                               Variant="Variant.Outlined" Dense="true" Clearable="true">
-                        <MudSelectItem T="string?" Value="@null">Todas</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@("ABERTA")">Abertas</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@("EM_ANALISE")">Em análise</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@("FINALIZADA")">Finalizadas</MudSelectItem>
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="12" sm="6" md="4" Class="d-flex justify-end">
-                    <MudButton StartIcon="@Icons.Material.Filled.Refresh" Color="Color.Primary"
-                               Variant="Variant.Filled" OnClick="@ReloadAsync" Disabled="@_loading">
-                        Aplicar filtros
-                    </MudButton>
-                </MudItem>
-            </MudGrid>
-        </MudPaper>
+        <div class="list-panel">
+            <div class="list-toolbar">
+                <MudToggleGroup T="string" Value="@StatusKey" ValueChanged="@OnStatusChangedAsync"
+                                Size="Size.Small" Color="Color.Primary" Outlined="true" CheckMark="false" Class="list-toggle">
+                    <MudToggleItem Value="@("todas")" Text="Todas" />
+                    <MudToggleItem Value="@("ABERTA")" Text="Abertas" />
+                    <MudToggleItem Value="@("EM_ANALISE")" Text="Em análise" />
+                    <MudToggleItem Value="@("FINALIZADA")" Text="Resolvidas" />
+                </MudToggleGroup>
 
-        @if (_error is not null)
-        {
-            <MudAlert Severity="Severity.Error">Erro: @_error</MudAlert>
-        }
-        else
-        {
-            <MudPaper Elevation="2">
-                <MudTable Items="@_items" Dense="true" Hover="true"
-                          Loading="@_loading" LoadingProgressColor="Color.Primary"
-                          Context="row">
-                    <HeaderContent>
-                        <MudTh>ID</MudTh>
-                        <MudTh>Ordem de Serviço</MudTh>
-                        <MudTh>Motivo</MudTh>
-                        <MudTh>Status</MudTh>
-                        <MudTh>Criada em</MudTh>
-                        <MudTh Style="text-align:right;">Ações</MudTh>
-                    </HeaderContent>
-                    <RowTemplate>
-                        <MudTd DataLabel="ID"><span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.Id)</span></MudTd>
-                        <MudTd DataLabel="OS"><span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.OrdemServicoId)</span></MudTd>
-                        <MudTd DataLabel="Motivo" Style="max-width: 400px;">
-                            <MudTooltip Text="@row.Motivo">
-                                <span style="display:inline-block; max-width: 400px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                    @row.Motivo
-                                </span>
-                            </MudTooltip>
-                        </MudTd>
-                        <MudTd DataLabel="Status">
-                            <MudChip T="string" Size="Size.Small" Color="@StatusColor(row.Status)" Variant="Variant.Filled">
-                                @row.Status
-                            </MudChip>
-                        </MudTd>
-                        <MudTd DataLabel="Criada em">@(row.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")</MudTd>
-                        <MudTd DataLabel="Ações" Style="text-align:right;">
-                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
-                                       StartIcon="@Icons.Material.Filled.Gavel"
-                                       OnClick="@(() => ResolveAsync(row))"
-                                       Disabled="@(row.Status == "FINALIZADA")">
-                                @(row.Status == "FINALIZADA" ? "Resolvida" : "Resolver")
-                            </MudButton>
-                        </MudTd>
-                    </RowTemplate>
-                    <NoRecordsContent>
-                        <EmptyState Icon="@Icons.Material.Filled.Gavel" Text="Nenhuma disputa encontrada." />
-                    </NoRecordsContent>
-                </MudTable>
-            </MudPaper>
+                <MudSpacer />
+                <MudTooltip Text="Recarregar">
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
+                                   Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                                   OnClick="@(() => LoadAsync(reset: false))" aria-label="Recarregar" />
+                </MudTooltip>
+            </div>
 
-            <div class="d-flex justify-space-between align-center mt-4">
-                <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                    Página @(_pageIndex + 1) — @_items.Count resultado(s)
-                </MudText>
-                <div>
-                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
-                               OnClick="@PreviousAsync" Disabled="@(_loading || _pageIndex == 0)">
-                        Anterior
-                    </MudButton>
-                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
-                               OnClick="@NextAsync" Disabled="@(_loading || !_hasMore)">
-                        Próxima
+            @if (_loading && _loadedOnce)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Size="Size.Small" />
+            }
+
+            @if (_error is not null)
+            {
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar disputas: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               OnClick="@(() => LoadAsync(reset: false))">
+                        Tentar novamente
                     </MudButton>
                 </div>
-            </div>
-        }
+            }
+            else if (_loading && !_loadedOnce)
+            {
+                <div class="list-skeleton">
+                    @for (var i = 0; i < 4; i++)
+                    {
+                        <div class="dsp-skeleton">
+                            <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="40px" Height="40px" Class="rounded-lg" />
+                            <div style="flex: 1;">
+                                <MudSkeleton Width="30%" />
+                                <MudSkeleton Width="90%" />
+                                <MudSkeleton Width="70%" />
+                            </div>
+                            <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="100px" Height="32px" Class="rounded-lg" />
+                        </div>
+                    }
+                </div>
+            }
+            else if (_items.Count == 0)
+            {
+                @if (_filter.Status is null or "ABERTA" or "EM_ANALISE")
+                {
+                    <div class="dsp-allclear">
+                        <MudIcon Icon="@Icons.Material.Filled.TaskAlt" Color="Color.Success" Size="Size.Large" />
+                        <strong>Nenhuma disputa @(_filter.Status is null ? "registrada" : "nesta situação")</strong>
+                        <span>Quando um cliente ou prestador abrir uma disputa, ela aparece aqui.</span>
+                    </div>
+                }
+                else
+                {
+                    <EmptyState Icon="@Icons.Material.Filled.Gavel" Text="Nenhuma disputa resolvida ainda." />
+                }
+            }
+            else
+            {
+                <ul class="dsp-list wg-stagger">
+                    @foreach (var d in _items)
+                    {
+                        var info = StatusInfo(d.Status);
+                        var expanded = _expanded.Contains(d.Id);
+                        var ageClass = AgeClass(d);
+                        <li class="dsp-item @(d.Status == "FINALIZADA" ? "dsp-item-done" : "")" @key="d.Id">
+                            <div class="dsp-icon" style="@info.IconStyle">
+                                <MudIcon Icon="@info.Icon" />
+                            </div>
+
+                            <div class="dsp-main">
+                                <div class="dsp-meta">
+                                    <MudChip T="string" Size="Size.Small" Color="@info.Color" Class="my-0">@info.Label</MudChip>
+                                    <span class="dsp-age @ageClass">
+                                        @if (ageClass == "dsp-age-late")
+                                        {
+                                            <MudTooltip Text="Aberta há mais de 3 dias sem resolução">
+                                                <MudIcon Icon="@Icons.Material.Filled.Schedule" Style="font-size: 15px; vertical-align: -3px;" />
+                                            </MudTooltip>
+                                        }
+                                        Aberta <RelativeTime Value="@d.CriadoEm" />
+                                    </span>
+                                </div>
+
+                                <p class="dsp-motivo @(expanded ? "dsp-motivo-open" : "")">@d.Motivo</p>
+                                @if (d.Motivo.Length > 180)
+                                {
+                                    <button type="button" class="dsp-more" @onclick="@(() => ToggleExpanded(d.Id))">
+                                        @(expanded ? "Mostrar menos" : "Ler motivo completo")
+                                    </button>
+                                }
+
+                                <div class="dsp-refs">
+                                    <span><span class="dsp-ref-label">OS</span> <CopyableText Value="@d.OrdemServicoId" Label="ID da OS" /></span>
+                                    <span><span class="dsp-ref-label">Aberta por</span> <CopyableText Value="@d.AbertoPor" Label="ID do autor" /></span>
+                                    <span><span class="dsp-ref-label">Disputa</span> <CopyableText Value="@d.Id" Label="ID da disputa" /></span>
+                                </div>
+                            </div>
+
+                            <div class="dsp-actions">
+                                @if (d.Status == "FINALIZADA")
+                                {
+                                    <span class="dsp-resolved">
+                                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success" />
+                                        Resolvida
+                                    </span>
+                                }
+                                else
+                                {
+                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                               StartIcon="@Icons.Material.Filled.Gavel"
+                                               OnClick="@(() => ResolveAsync(d))">
+                                        Resolver
+                                    </MudButton>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+
+            @if (_error is null && (_items.Count > 0 || _pageIndex > 0))
+            {
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit" PageSizeChanged="@OnPageSizeChangedAsync"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="disputas"
+                               OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
+            }
+        </div>
     </Authorized>
     <NotAuthorized>
         <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
     </NotAuthorized>
 </AuthorizeView>
 
+<style>
+    .dsp-skeleton {
+        display: flex;
+        align-items: flex-start;
+        gap: 1rem;
+        padding: 1.1rem 0;
+        border-bottom: 1px solid var(--mud-palette-lines-default);
+    }
+
+    .dsp-list { list-style: none; margin: 0; padding: 0; }
+    .dsp-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 1rem;
+        padding: 1.1rem 1.25rem;
+        border-bottom: 1px solid var(--mud-palette-lines-default);
+        transition: background-color .12s ease;
+    }
+    .dsp-item:last-child { border-bottom: 0; }
+    .dsp-item:hover { background: rgba(var(--mud-palette-primary-rgb), 0.03); }
+    .dsp-item-done .dsp-motivo { color: var(--mud-palette-text-secondary); }
+
+    .dsp-icon {
+        flex-shrink: 0;
+        width: 40px; height: 40px;
+        border-radius: 11px;
+        display: flex; align-items: center; justify-content: center;
+    }
+
+    .dsp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+    .dsp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+    .dsp-age { font-size: 0.8rem; color: var(--mud-palette-text-secondary); }
+    .dsp-age-late { color: var(--mud-palette-warning-darken); font-weight: 600; }
+
+    .dsp-motivo {
+        margin: 0;
+        font-size: 0.9rem;
+        line-height: 1.55;
+        color: var(--mud-palette-text-primary);
+        white-space: pre-line;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .dsp-motivo-open { display: block; -webkit-line-clamp: unset; }
+    .dsp-more {
+        align-self: flex-start;
+        border: 0;
+        padding: 0;
+        background: none;
+        font: inherit;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--mud-palette-primary);
+        cursor: pointer;
+    }
+    .dsp-more:hover { text-decoration: underline; }
+
+    .dsp-refs { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; font-size: 0.82rem; }
+    .dsp-ref-label {
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+        margin-right: 0.35rem;
+    }
+
+    .dsp-actions { flex-shrink: 0; align-self: center; }
+    .dsp-resolved {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: var(--mud-palette-success-darken);
+    }
+
+    .dsp-allclear {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 0.3rem;
+        padding: 3rem 1rem;
+    }
+    .dsp-allclear span { font-size: 0.85rem; color: var(--mud-palette-text-secondary); }
+
+    @@media (max-width: 700px) {
+        .dsp-item { flex-wrap: wrap; }
+        .dsp-actions { width: 100%; }
+        .dsp-actions .mud-button-root { width: 100%; }
+    }
+</style>
+
 @code {
+    private sealed record StatusDef(string Label, Color Color, string Icon, string IconStyle);
+
+    private static StatusDef StatusInfo(string status) => status switch
+    {
+        "ABERTA" => new("Aberta", Color.Error, Icons.Material.Filled.ReportProblem, Tone("error")),
+        "EM_ANALISE" => new("Em análise", Color.Warning, Icons.Material.Filled.ManageSearch, Tone("warning")),
+        "FINALIZADA" => new("Resolvida", Color.Success, Icons.Material.Filled.Gavel, Tone("success")),
+        _ => new(status, Color.Default, Icons.Material.Filled.HelpOutline, Tone("primary")),
+    };
+
+    private static string Tone(string palette) =>
+        $"background: rgba(var(--mud-palette-{palette}-rgb), 0.14); color: rgb(var(--mud-palette-{palette}-rgb));";
+
+    // Disputa não resolvida há mais de 3 dias ganha destaque — é o que o admin deveria olhar primeiro.
+    private static string AgeClass(DisputeListItem d) =>
+        d.Status != "FINALIZADA" && d.CriadoEm is not null && (DateTime.Now - RelativeTime.ToLocal(d.CriadoEm.Value)).TotalDays > 3
+            ? "dsp-age-late"
+            : "";
+
     private readonly DisputeListFilter _filter = new() { Limit = 20 };
     private List<DisputeListItem> _items = new();
-    private bool _loading, _hasMore;
+    private bool _loading, _hasMore, _loadedOnce;
     private string? _error;
+    private int _loadVersion;
     private readonly Stack<string?> _history = new();
     private string? _nextCursor;
     private int _pageIndex;
+    private readonly HashSet<string> _expanded = new();
+
+    private string StatusKey => _filter.Status ?? "todas";
 
     protected override Task OnInitializedAsync() => LoadAsync(reset: true);
 
     private async Task LoadAsync(bool reset)
     {
+        // Descarta respostas antigas que cheguem depois de uma carga mais nova.
+        var version = ++_loadVersion;
         _loading = true;
         _error = null;
         if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
         try
         {
             var result = await DisputeService.ListAsync(_filter);
+            if (version != _loadVersion) return;
             _items = result.Items.ToList();
             _hasMore = result.HasMore;
             _nextCursor = result.NextCursor;
+            _loadedOnce = true;
         }
-        catch (Exception ex) { _error = ex.Message; _items = new(); }
-        finally { _loading = false; }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
     }
 
-    private Task ReloadAsync() => LoadAsync(reset: true);
+    private Task OnStatusChangedAsync(string key)
+    {
+        _filter.Status = key == "todas" ? null : key;
+        return LoadAsync(reset: true);
+    }
+
+    private Task OnPageSizeChangedAsync(int value)
+    {
+        _filter.Limit = value;
+        return LoadAsync(reset: true);
+    }
 
     private async Task NextAsync()
     {
@@ -146,6 +338,11 @@
         _filter.Cursor = _history.Pop();
         _pageIndex--;
         await LoadAsync(reset: false);
+    }
+
+    private void ToggleExpanded(string id)
+    {
+        if (!_expanded.Remove(id)) _expanded.Add(id);
     }
 
     private async Task ResolveAsync(DisputeListItem item)
@@ -168,15 +365,4 @@
         catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
         catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
     }
-
-    private static Color StatusColor(string s) => s switch
-    {
-        "ABERTA" => Color.Error,
-        "EM_ANALISE" => Color.Warning,
-        "FINALIZADA" => Color.Success,
-        _ => Color.Default,
-    };
-
-    private static string TruncateId(string? id) =>
-        string.IsNullOrEmpty(id) ? "—" : (id.Length > 8 ? id[..8] + "…" : id);
 }
