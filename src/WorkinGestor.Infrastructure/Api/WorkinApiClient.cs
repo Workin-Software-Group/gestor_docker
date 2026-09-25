@@ -19,7 +19,12 @@ public sealed class WorkinApiClient
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
-        Converters = { new FlexIntJsonConverter(), new FlexNullableIntJsonConverter() },
+        Converters =
+        {
+            new FlexIntJsonConverter(), new FlexNullableIntJsonConverter(),
+            // Horários da API chegam em UTC sem "Z" — ver UtcDateTimeJsonConverter.
+            new UtcDateTimeJsonConverter(), new UtcNullableDateTimeJsonConverter(),
+        },
     };
 
     private readonly HttpClient _http;
