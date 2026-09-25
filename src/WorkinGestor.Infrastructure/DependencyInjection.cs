@@ -12,8 +12,10 @@ using WorkinGestor.Application.Notifications;
 using WorkinGestor.Application.Orders;
 using WorkinGestor.Application.Profile;
 using WorkinGestor.Application.Requests;
+using WorkinGestor.Application.Reviews;
 using WorkinGestor.Application.Transactions;
 using WorkinGestor.Application.Users;
+using WorkinGestor.Application.Wallets;
 using WorkinGestor.Application.Withdrawals;
 using WorkinGestor.Infrastructure.Api;
 using WorkinGestor.Infrastructure.AuditLog;
@@ -26,8 +28,10 @@ using WorkinGestor.Infrastructure.Notifications;
 using WorkinGestor.Infrastructure.Orders;
 using WorkinGestor.Infrastructure.Profile;
 using WorkinGestor.Infrastructure.Requests;
+using WorkinGestor.Infrastructure.Reviews;
 using WorkinGestor.Infrastructure.Transactions;
 using WorkinGestor.Infrastructure.Users;
+using WorkinGestor.Infrastructure.Wallets;
 using WorkinGestor.Infrastructure.Withdrawals;
 
 namespace WorkinGestor.Infrastructure;
@@ -74,6 +78,8 @@ public static class DependencyInjection
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IAuditLogService, AuditLogService>();
         services.AddScoped<IRequestAdminService, RequestAdminService>();
+        services.AddScoped<IReviewAdminService, ReviewAdminService>();
+        services.AddScoped<IWalletAdminService, WalletAdminService>();
 
         // AuthenticationStateProvider customizado
         services.AddScoped<WorkinAuthStateProvider>();
