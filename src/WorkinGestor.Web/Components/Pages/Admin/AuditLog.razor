@@ -1,4 +1,5 @@
 @page "/admin/auditoria"
+@using System.Text.Json
 @inject IAuditLogService AuditLogService
 
 <PageTitle>Auditoria · Workin Gestor</PageTitle>
@@ -8,127 +9,428 @@
         <AdminBreadcrumb Current="Auditoria" />
         <PageHeader Title="Auditoria" Subtitle="Histórico de ações administrativas: quem fez o quê, em qual registro e quando." />
 
-        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
-            <MudGrid Spacing="2">
-                <MudItem xs="12" sm="6" md="3">
-                    <MudSelect T="string?" Label="Entidade" Value="@_filter.Entidade"
-                               ValueChanged="@(v => _filter.Entidade = v)"
-                               Variant="Variant.Outlined" Dense="true" Clearable="true">
-                        <MudSelectItem T="string?" Value="@null">Todas</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@("usuario")">Usuário</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@("verificacao")">Verificação (KYC)</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@("disputa")">Disputa</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@("categoria")">Categoria</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@("saque")">Saque</MudSelectItem>
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="12" sm="6" md="3" Class="d-flex justify-end">
-                    <MudButton StartIcon="@Icons.Material.Filled.Refresh" Color="Color.Primary"
-                               Variant="Variant.Filled" OnClick="@ReloadAsync" Disabled="@_loading">
-                        Aplicar filtros
-                    </MudButton>
-                </MudItem>
-            </MudGrid>
-        </MudPaper>
+        <div class="list-panel">
+            <div class="list-toolbar">
+                <div class="au-entities" role="group" aria-label="Filtrar por tipo de registro">
+                    <button type="button" class="au-entity @(_filter.Entidade is null ? "au-entity-active" : "")"
+                            @onclick="@(() => OnEntidadeChangedAsync(null))">
+                        <MudIcon Icon="@Icons.Material.Filled.AllInclusive" Style="font-size: 16px;" /> Tudo
+                    </button>
+                    @foreach (var e in Entidades)
+                    {
+                        <button type="button" class="au-entity @(_filter.Entidade == e.Key ? "au-entity-active" : "")"
+                                @onclick="@(() => OnEntidadeChangedAsync(e.Key))">
+                            <MudIcon Icon="@e.Icon" Style="font-size: 16px;" /> @e.Label
+                        </button>
+                    }
+                </div>
 
-        @if (_error is not null)
-        {
-            <MudAlert Severity="Severity.Error">Erro: @_error</MudAlert>
-        }
-        else
-        {
-            <MudPaper Elevation="2">
-                <MudTable Items="@_items" Dense="true" Hover="true"
-                          Loading="@_loading" LoadingProgressColor="Color.Primary"
-                          Context="row">
-                    <HeaderContent>
-                        <MudTh>Quando</MudTh>
-                        <MudTh>Autor</MudTh>
-                        <MudTh>Ação</MudTh>
-                        <MudTh>Registro afetado</MudTh>
-                        <MudTh>Detalhes</MudTh>
-                    </HeaderContent>
-                    <RowTemplate>
-                        <MudTd DataLabel="Quando">@(row.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")</MudTd>
-                        <MudTd DataLabel="Autor">
-                            @if (row.AutorNome is not null)
-                            {
-                                <div>@row.AutorNome</div>
-                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@row.AutorEmail</MudText>
-                            }
-                            else
-                            {
-                                <span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.UsuarioId)</span>
-                            }
-                        </MudTd>
-                        <MudTd DataLabel="Ação">
-                            <MudChip T="string" Size="Size.Small" Color="@AcaoColor(row.Acao)" Variant="Variant.Filled">
-                                @AcaoLabel(row.Acao)
-                            </MudChip>
-                        </MudTd>
-                        <MudTd DataLabel="Registro">
-                            @row.Entidade <span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.EntidadeId)</span>
-                        </MudTd>
-                        <MudTd DataLabel="Detalhes">
-                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@FormatDados(row.Dados)</MudText>
-                        </MudTd>
-                    </RowTemplate>
-                    <NoRecordsContent>
-                        <EmptyState Icon="@Icons.Material.Filled.History" Text="Nenhuma ação registrada com esse filtro." />
-                    </NoRecordsContent>
-                </MudTable>
-            </MudPaper>
+                <MudSelect T="string?" Value="@_filter.Acao" ValueChanged="@OnAcaoChangedAsync"
+                           Placeholder="Todas as ações" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                           Class="list-select" Clearable="true" aria-label="Ação">
+                    @foreach (var a in AcoesDisponiveis)
+                    {
+                        <MudSelectItem T="string?" Value="@a.Key">@a.Label</MudSelectItem>
+                    }
+                </MudSelect>
 
-            <div class="d-flex justify-space-between align-center mt-4">
-                <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                    Página @(_pageIndex + 1) — @_items.Count resultado(s)
-                </MudText>
-                <div>
-                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
-                               OnClick="@PreviousAsync" Disabled="@(_loading || _pageIndex == 0)">
-                        Anterior
-                    </MudButton>
-                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
-                               OnClick="@NextAsync" Disabled="@(_loading || !_hasMore)">
-                        Próxima
+                <MudSpacer />
+                <MudTooltip Text="Recarregar">
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
+                                   Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                                   OnClick="@(() => LoadAsync(reset: false))" aria-label="Recarregar" />
+                </MudTooltip>
+            </div>
+
+            @if (_loading && _loadedOnce)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Size="Size.Small" />
+            }
+
+            @if (_error is not null)
+            {
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar auditoria: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               OnClick="@(() => LoadAsync(reset: false))">
+                        Tentar novamente
                     </MudButton>
                 </div>
-            </div>
-        }
+            }
+            else if (_loading && !_loadedOnce)
+            {
+                <div class="list-skeleton">
+                    @for (var i = 0; i < 6; i++)
+                    {
+                        <div class="list-skeleton-row">
+                            <MudSkeleton SkeletonType="SkeletonType.Circle" Width="34px" Height="34px" />
+                            <div style="flex: 1;"><MudSkeleton Width="60%" /><MudSkeleton Width="35%" /></div>
+                            <MudSkeleton Width="50px" />
+                        </div>
+                    }
+                </div>
+            }
+            else if (_items.Count == 0)
+            {
+                <EmptyState Icon="@Icons.Material.Filled.History"
+                            Text="@(_filter.Entidade is null && _filter.Acao is null ? "Nenhuma ação administrativa registrada ainda." : "Nenhuma ação registrada com esse filtro.")" />
+            }
+            else
+            {
+                <div class="au-feed">
+                    @foreach (var group in _items.GroupBy(i => i.CriadoEm?.Date))
+                    {
+                        <div class="au-day">@DayLabel(group.Key)</div>
+                        <ol class="au-list wg-stagger">
+                            @foreach (var item in group)
+                            {
+                                var acao = AcaoInfo(item.Acao);
+                                var detalhes = Detalhes(item);
+                                var open = _expanded.Contains(item.Id);
+                                <li class="au-item" @key="item.Id">
+                                    <span class="au-icon" style="@($"--au-rgb: var({acao.RgbVar});")">
+                                        <MudIcon Icon="@acao.Icon" Size="Size.Small" />
+                                    </span>
+
+                                    <div class="au-body">
+                                        <p class="au-sentence">
+                                            <strong>@(item.AutorNome ?? "Admin")</strong>
+                                            @acao.Verbo
+                                            <span class="au-target">
+                                                @if (acao.Entidade == "") { @EntidadeLabel(item.Entidade) }
+                                                <CopyableText Value="@item.EntidadeId" Label="ID do registro" />
+                                            </span>
+                                        </p>
+
+                                        @if (detalhes.Count > 0)
+                                        {
+                                            <div class="au-details">
+                                                @foreach (var (label, value) in detalhes)
+                                                {
+                                                    <span class="au-detail"><span class="au-detail-label">@label</span> @value</span>
+                                                }
+                                            </div>
+                                        }
+
+                                        <div class="au-meta">
+                                            @if (item.AutorEmail is not null)
+                                            {
+                                                <span>@item.AutorEmail</span>
+                                                <span aria-hidden="true">·</span>
+                                            }
+                                            @if (item.Dados is { Count: > 0 })
+                                            {
+                                                <button type="button" class="au-raw-toggle" @onclick="@(() => ToggleRaw(item.Id))">
+                                                    @(open ? "Ocultar dados brutos" : "Ver dados brutos")
+                                                </button>
+                                            }
+                                        </div>
+
+                                        @if (open && item.Dados is not null)
+                                        {
+                                            <pre class="au-raw">@JsonSerializer.Serialize(item.Dados, RawJsonOptions)</pre>
+                                        }
+                                    </div>
+
+                                    <span class="au-time">
+                                        @if (item.CriadoEm is not null)
+                                        {
+                                            <MudTooltip Text="@RelativeTime.Format(item.CriadoEm.Value)">
+                                                @item.CriadoEm.Value.ToString("HH:mm")
+                                            </MudTooltip>
+                                        }
+                                    </span>
+                                </li>
+                            }
+                        </ol>
+                    }
+                </div>
+            }
+
+            @if (_error is null && (_items.Count > 0 || _pageIndex > 0))
+            {
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit" PageSizeChanged="@OnPageSizeChangedAsync"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="registros"
+                               OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
+            }
+        </div>
     </Authorized>
     <NotAuthorized>
         <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
     </NotAuthorized>
 </AuthorizeView>
 
+<style>
+    .au-entities { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .au-entity {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.3rem 0.7rem;
+        border-radius: 999px;
+        border: 1px solid var(--mud-palette-lines-default);
+        background: var(--mud-palette-surface);
+        color: var(--mud-palette-text-secondary);
+        font: inherit;
+        font-size: 0.8rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+    }
+    .au-entity:hover { border-color: rgba(var(--mud-palette-primary-rgb), 0.5); color: var(--mud-palette-text-primary); }
+    .au-entity-active,
+    .au-entity-active:hover {
+        background: rgba(var(--mud-palette-primary-rgb), 0.12);
+        border-color: var(--mud-palette-primary);
+        color: var(--mud-palette-primary);
+    }
+
+    .au-feed { padding: 0.25rem 1.25rem 0.75rem; }
+    .au-day {
+        padding: 0.9rem 0 0.4rem;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mud-palette-text-secondary);
+    }
+    .au-list { list-style: none; margin: 0; padding: 0; }
+    .au-item {
+        position: relative;
+        display: flex;
+        align-items: flex-start;
+        gap: 0.85rem;
+        padding: 0.6rem 0;
+    }
+    /* linha vertical ligando os eventos do mesmo dia */
+    .au-item:not(:last-child)::before {
+        content: "";
+        position: absolute;
+        left: 16px;
+        top: 44px;
+        bottom: -6px;
+        width: 2px;
+        background: var(--mud-palette-lines-default);
+    }
+    .au-icon {
+        flex-shrink: 0;
+        width: 34px; height: 34px;
+        border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        background: rgba(var(--au-rgb), 0.14);
+        color: rgb(var(--au-rgb));
+    }
+    .au-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.3rem; padding-top: 0.35rem; }
+    .au-sentence { margin: 0; font-size: 0.9rem; line-height: 1.5; }
+    .au-target { color: var(--mud-palette-text-secondary); }
+
+    .au-details { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .au-detail {
+        max-width: 100%;
+        padding: 2px 8px;
+        border-radius: 6px;
+        background: rgba(var(--mud-palette-primary-rgb), 0.06);
+        font-size: 0.8rem;
+        overflow-wrap: anywhere;
+    }
+    .au-detail-label { font-weight: 700; color: var(--mud-palette-text-secondary); margin-right: 0.2rem; }
+
+    .au-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.76rem; color: var(--mud-palette-text-secondary); }
+    .au-raw-toggle {
+        border: 0; padding: 0; background: none;
+        font: inherit; font-weight: 600;
+        color: var(--mud-palette-primary);
+        cursor: pointer;
+    }
+    .au-raw-toggle:hover { text-decoration: underline; }
+    .au-raw {
+        margin: 0.2rem 0 0;
+        padding: 0.7rem 0.85rem;
+        border-radius: 8px;
+        background: rgba(20,10,30,0.05);
+        font-family: 'Consolas', 'Monaco', monospace;
+        font-size: 0.78rem;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+    .au-time {
+        flex-shrink: 0;
+        padding-top: 0.45rem;
+        font-size: 0.8rem;
+        font-variant-numeric: tabular-nums;
+        color: var(--mud-palette-text-secondary);
+    }
+</style>
+
 @code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    private static readonly JsonSerializerOptions RawJsonOptions = new()
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private sealed record EntidadeDef(string Key, string Label, string Artigo, string Icon);
+
+    // Entidades gravadas pelo backend (app/core/audit.py → log_activity).
+    private static readonly EntidadeDef[] Entidades =
+    {
+        new("usuario", "Usuários", "o usuário", Icons.Material.Filled.Person),
+        new("verificacao", "KYC", "a verificação", Icons.Material.Filled.VerifiedUser),
+        new("disputa", "Disputas", "a disputa", Icons.Material.Filled.Gavel),
+        new("saque", "Saques", "o saque", Icons.Material.Filled.AccountBalance),
+        new("solicitacao", "Solicitações", "a solicitação", Icons.Material.Filled.RequestQuote),
+        new("categoria", "Categorias", "a categoria", Icons.Material.Filled.Category),
+    };
+
+    private sealed record AcaoDef(string Key, string Entidade, string Label, string Verbo, string Icon, string RgbVar);
+
+    // Ações gravadas pelo backend. Uma ação desconhecida ainda aparece (ver AcaoInfo).
+    private static readonly AcaoDef[] Acoes =
+    {
+        new("USUARIO_ATIVADO", "usuario", "Usuário ativado", "reativou a conta do usuário", Icons.Material.Filled.PersonAdd, "--mud-palette-success-rgb"),
+        new("USUARIO_DESATIVADO", "usuario", "Usuário desativado", "desativou a conta do usuário", Icons.Material.Filled.PersonOff, "--mud-palette-error-rgb"),
+        new("KYC_APROVADO", "verificacao", "KYC aprovado", "aprovou a verificação", Icons.Material.Filled.VerifiedUser, "--mud-palette-success-rgb"),
+        new("KYC_RECUSADO", "verificacao", "KYC recusado", "recusou a verificação", Icons.Material.Filled.GppBad, "--mud-palette-error-rgb"),
+        new("DISPUTA_RESOLVIDA", "disputa", "Disputa resolvida", "resolveu a disputa", Icons.Material.Filled.Gavel, "--mud-palette-primary-rgb"),
+        new("SAQUE_CONCLUIDO", "saque", "Saque concluído", "concluiu o saque", Icons.Material.Filled.CheckCircle, "--mud-palette-success-rgb"),
+        new("SAQUE_FALHOU", "saque", "Saque falhou", "marcou como falho o saque", Icons.Material.Filled.ErrorOutline, "--mud-palette-error-rgb"),
+        new("SOLICITACAO_CANCELADA", "solicitacao", "Solicitação cancelada", "cancelou a solicitação", Icons.Material.Filled.Cancel, "--mud-palette-warning-rgb"),
+        new("CATEGORIA_CRIADA", "categoria", "Categoria criada", "criou a categoria", Icons.Material.Filled.AddCircle, "--mud-palette-success-rgb"),
+        new("CATEGORIA_RENOMEADA", "categoria", "Categoria renomeada", "renomeou a categoria", Icons.Material.Filled.DriveFileRenameOutline, "--mud-palette-info-rgb"),
+        new("CATEGORIA_ATIVADA", "categoria", "Categoria ativada", "reativou a categoria", Icons.Material.Filled.ToggleOn, "--mud-palette-success-rgb"),
+        new("CATEGORIA_DESATIVADA", "categoria", "Categoria desativada", "desativou a categoria", Icons.Material.Filled.ToggleOff, "--mud-palette-error-rgb"),
+    };
+
+    private IEnumerable<AcaoDef> AcoesDisponiveis =>
+        _filter.Entidade is null ? Acoes : Acoes.Where(a => a.Entidade == _filter.Entidade);
+
+    private static AcaoDef AcaoInfo(string acao) =>
+        Acoes.FirstOrDefault(a => a.Key == acao)
+        ?? new(acao, "", acao, $"executou \"{acao.Replace('_', ' ').ToLowerInvariant()}\" em",
+               Icons.Material.Filled.History, "--mud-palette-primary-rgb");
+
+    private static string EntidadeLabel(string? entidade) =>
+        Entidades.FirstOrDefault(e => e.Key == entidade)?.Artigo ?? entidade ?? "o registro";
+
+    // Transforma o JSON "dados" de cada ação em pares rótulo/valor legíveis.
+    private static List<(string Label, string Value)> Detalhes(AuditLogItem item)
+    {
+        var list = new List<(string, string)>();
+        if (item.Dados is null) return list;
+
+        string? Get(string key) =>
+            item.Dados.TryGetValue(key, out var v) && v is not null && v.ToString() is { Length: > 0 } s ? s : null;
+
+        switch (item.Acao)
+        {
+            case "CATEGORIA_RENOMEADA":
+                if (Get("de") is { } de && Get("para") is { } para) list.Add(("Nome", $"\"{de}\" → \"{para}\""));
+                break;
+            case "CATEGORIA_CRIADA":
+                if (Get("nome") is { } nome) list.Add(("Nome", nome));
+                break;
+            case "KYC_RECUSADO":
+                if (Get("motivo") is { } motivo) list.Add(("Motivo", motivo));
+                break;
+            case "DISPUTA_RESOLVIDA":
+                var resolucao = Get("resolucao") switch
+                {
+                    "FAVOR_CLIENTE" => "a favor do cliente",
+                    "FAVOR_PRESTADOR" => "a favor do prestador",
+                    "DIVIDIDO" => "dividida",
+                    var r => r,
+                };
+                if (resolucao is not null) list.Add(("Decisão", resolucao));
+                if (Get("percentual_cliente") is { } pct
+                    && decimal.TryParse(pct, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var p))
+                    list.Add(("Divisão", $"{p:0}% cliente / {100 - p:0}% prestador"));
+                break;
+            case "SAQUE_CONCLUIDO":
+                if (Get("codigo_transferencia") is { } cod) list.Add(("Código", cod));
+                break;
+            case "SAQUE_FALHOU":
+                if (Get("motivo_falha") is { } mf) list.Add(("Motivo", mf));
+                break;
+            default:
+                // Ações sem tratamento específico: mostra as chaves como vieram.
+                foreach (var (k, v) in item.Dados)
+                    if (k != "usuario_id" && v?.ToString() is { Length: > 0 } s) list.Add((k, s));
+                break;
+        }
+        return list;
+    }
+
+    private static string DayLabel(DateTime? day)
+    {
+        if (day is null) return "Sem data";
+        if (day == DateTime.Today) return "Hoje";
+        if (day == DateTime.Today.AddDays(-1)) return "Ontem";
+        var label = day.Value.ToString(day.Value.Year == DateTime.Today.Year ? "dddd, d 'de' MMMM" : "d 'de' MMMM 'de' yyyy", PtBr);
+        return char.ToUpper(label[0]) + label[1..];
+    }
+
     private readonly AuditLogFilter _filter = new() { Limit = 20 };
     private List<AuditLogItem> _items = new();
-    private bool _loading, _hasMore;
+    private bool _loading, _hasMore, _loadedOnce;
     private string? _error;
+    private int _loadVersion;
     private readonly Stack<string?> _history = new();
     private string? _nextCursor;
     private int _pageIndex;
+    private readonly HashSet<string> _expanded = new();
 
     protected override Task OnInitializedAsync() => LoadAsync(reset: true);
 
     private async Task LoadAsync(bool reset)
     {
+        // Descarta respostas antigas que cheguem depois de uma carga mais nova.
+        var version = ++_loadVersion;
         _loading = true;
         _error = null;
         if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
         try
         {
             var result = await AuditLogService.ListAsync(_filter);
+            if (version != _loadVersion) return;
             _items = result.Items.ToList();
             _hasMore = result.HasMore;
             _nextCursor = result.NextCursor;
+            _loadedOnce = true;
         }
-        catch (Exception ex) { _error = ex.Message; _items = new(); }
-        finally { _loading = false; }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
     }
 
-    private Task ReloadAsync() => LoadAsync(reset: true);
+    private Task OnEntidadeChangedAsync(string? entidade)
+    {
+        _filter.Entidade = entidade;
+        // Ação escolhida que não pertence à nova entidade não faz sentido — limpa.
+        if (_filter.Acao is not null && entidade is not null && AcaoInfo(_filter.Acao).Entidade != entidade)
+            _filter.Acao = null;
+        return LoadAsync(reset: true);
+    }
+
+    private Task OnAcaoChangedAsync(string? acao)
+    {
+        _filter.Acao = acao;
+        return LoadAsync(reset: true);
+    }
+
+    private Task OnPageSizeChangedAsync(int value)
+    {
+        _filter.Limit = value;
+        return LoadAsync(reset: true);
+    }
 
     private async Task NextAsync()
     {
@@ -147,23 +449,8 @@
         await LoadAsync(reset: false);
     }
 
-    private static Color AcaoColor(string acao) => acao switch
+    private void ToggleRaw(string id)
     {
-        _ when acao.EndsWith("ATIVADO") || acao.EndsWith("APROVADO") || acao.EndsWith("CRIADA") || acao.EndsWith("CONCLUIDO") => Color.Success,
-        _ when acao.EndsWith("DESATIVADO") || acao.EndsWith("DESATIVADA") || acao.EndsWith("RECUSADO") || acao.EndsWith("FALHOU") => Color.Error,
-        _ => Color.Info,
-    };
-
-    private static string AcaoLabel(string acao) => acao.Replace('_', ' ');
-
-    private static string FormatDados(Dictionary<string, object?>? dados)
-    {
-        if (dados is null || dados.Count == 0) return "—";
-        return string.Join(" · ", dados
-            .Where(kv => kv.Value is not null)
-            .Select(kv => $"{kv.Key}: {kv.Value}"));
+        if (!_expanded.Remove(id)) _expanded.Add(id);
     }
-
-    private static string TruncateId(string? id) =>
-        string.IsNullOrEmpty(id) ? "—" : (id.Length > 8 ? id[..8] + "…" : id);
 }
