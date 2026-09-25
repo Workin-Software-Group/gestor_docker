@@ -1,0 +1,18 @@
+@namespace WorkinGestor.Web.Components
+@using WorkinGestor.Web.Components.Pages.Admin
+
+@* Chip de status de OS com ícone e rótulo legível. As definições (rótulo, cor, ícone) ficam
+   em Orders.razor, junto do fluxo de etapas, pra não divergirem entre tabela e filtros. *@
+<MudTooltip Text="@_info.Description">
+    <MudChip T="string" Size="Size.Small" Color="@_info.Color" Icon="@_info.Icon" Class="my-0">
+        @_info.Label
+    </MudChip>
+</MudTooltip>
+
+@code {
+    [Parameter, EditorRequired] public string Status { get; set; } = string.Empty;
+
+    private Orders.StatusDef _info = Orders.StatusInfo(string.Empty);
+
+    protected override void OnParametersSet() => _info = Orders.StatusInfo(Status);
+}
