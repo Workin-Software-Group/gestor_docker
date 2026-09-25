@@ -65,6 +65,22 @@ public sealed class WorkinAuthStateProvider : AuthenticationStateProvider
             new AuthenticationState(BuildPrincipal(response.Usuario))));
     }
 
+    /// <summary>
+    /// Atualiza o nome guardado na sessão depois que o usuário o altera em "Meu Perfil" —
+    /// sem isso a AppBar continuaria mostrando o nome antigo até o próximo login.
+    /// </summary>
+    public async Task UpdateNomeAsync(string nome)
+    {
+        var usuario = await _tokenStorage.GetUsuarioAsync();
+        var accessToken = await _tokenStorage.GetAccessTokenAsync();
+        var refreshToken = await _tokenStorage.GetRefreshTokenAsync();
+        if (usuario is null || accessToken is null || refreshToken is null) return;
+
+        usuario.Nome = nome;
+        await _tokenStorage.SetAsync(accessToken, refreshToken, usuario);
+        NotifyAuthenticationStateChanged(Task.FromResult(new AuthenticationState(BuildPrincipal(usuario))));
+    }
+
     public async Task SignOutAsync(CancellationToken ct = default)
     {
         var refreshToken = await _tokenStorage.GetRefreshTokenAsync();
