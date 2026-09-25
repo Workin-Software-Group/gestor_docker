@@ -49,6 +49,14 @@ public sealed class WorkinApiClient
     /// </summary>
     private static string NormalizePath(string path) => path.TrimStart('/');
 
+    /// <summary>URL base da API principal (ex.: http://localhost:8000/api/v1/).</summary>
+    public Uri? BaseAddress => _http.BaseAddress;
+
+    /// <summary>True se a URI é relativa ou aponta pro mesmo host do BaseAddress (a API principal).</summary>
+    private bool IsApiPrincipal(Uri? uri) =>
+        uri is null || !uri.IsAbsoluteUri || _http.BaseAddress is null
+        || Uri.Compare(uri, _http.BaseAddress, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
+
     /// <summary>
     /// Cria uma <see cref="HttpRequestMessage"/> com o header Authorization Bearer já injetado
     /// (se houver token no storage). Use isso em vez de criar HttpRequestMessage diretamente.
@@ -59,7 +67,10 @@ public sealed class WorkinApiClient
         var request = new HttpRequestMessage(method, NormalizePath(path));
         if (content is not null) request.Content = content;
 
-        var token = await _tokenStorage.GetAccessTokenAsync();
+        // Path absoluto pra outro host = API do KYC (KycBaseUrl), que só aceita token emitido por ela.
+        var token = IsApiPrincipal(request.RequestUri)
+            ? await _tokenStorage.GetAccessTokenAsync()
+            : await _tokenStorage.GetKycAccessTokenAsync();
         if (!string.IsNullOrWhiteSpace(token))
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -105,16 +116,6 @@ public sealed class WorkinApiClient
 
         return await response.Content.ReadFromJsonAsync<ApiResponse<T>>(JsonOptions, ct)
             ?? throw new ApiException(response.StatusCode, "EMPTY_RESPONSE", "Resposta vazia da API");
-    }
-
-    /// <summary>GET de arquivo binário (ex.: foto de KYC). Retorna bytes + content-type.</summary>
-    public async Task<(byte[] Bytes, string ContentType)> GetBytesAsync(string path, CancellationToken ct = default)
-    {
-        using var request = await CreateAuthorizedRequestAsync(HttpMethod.Get, path);
-        using var response = await _http.SendAsync(request, ct);
-        await EnsureSuccessAsync(response, ct);
-        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
-        return (bytes, response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream");
     }
 
     /// <summary>POST com body JSON, retornando o conteúdo de "data".</summary>
@@ -196,7 +197,10 @@ public sealed class WorkinApiClient
         if (response.IsSuccessStatusCode)
             return;
 
-        if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+        // Só derruba a sessão se o 401/403 veio da API principal — uma API secundária (ex.: KYC
+        // em KycBaseUrl) recusar o token não significa que o login do Gestor caiu.
+        if (IsApiPrincipal(response.RequestMessage?.RequestUri) &&
+            response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
         {
             OnUnauthorized?.Invoke();
         }

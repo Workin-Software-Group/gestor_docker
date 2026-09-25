@@ -1,39 +1,96 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using WorkinGestor.Application.Auth;
 using WorkinGestor.Application.Common;
 using WorkinGestor.Application.Kyc;
 using WorkinGestor.Infrastructure.Api;
+using WorkinGestor.Infrastructure.Auth;
 
 namespace WorkinGestor.Infrastructure.Kyc;
 
 internal sealed class KycService : IKycService
 {
     private readonly WorkinApiClient _api;
-    public KycService(WorkinApiClient api) => _api = api;
+    private readonly ITokenStorage _tokenStorage;
+    private readonly ILogger<KycService> _logger;
+    private readonly string _prefix;
 
-    public Task<PagedResult<KycListItem>> ListPendingAsync(KycListFilter filter, CancellationToken ct = default)
+    public KycService(WorkinApiClient api, ITokenStorage tokenStorage, IOptions<WorkinApiOptions> options, ILogger<KycService> logger)
     {
+        _logger = logger;
+        _api = api;
+        _tokenStorage = tokenStorage;
+        // O KYC pode apontar pra outra API (KycBaseUrl). URL absoluta no path faz o HttpClient
+        // ignorar o BaseAddress; sem KycBaseUrl o path fica relativo e usa a API padrão.
+        var kycBase = options.Value.KycBaseUrl;
+        _prefix = string.IsNullOrWhiteSpace(kycBase) ? string.Empty : kycBase.TrimEnd('/') + "/";
+    }
+
+    private bool ApiSeparada => _prefix.Length > 0;
+
+    public async Task SignInAsync(string email, string senha, CancellationToken ct = default)
+    {
+        if (!ApiSeparada) return;
+        var response = await _api.PostAsync<LoginResponse>(_prefix + "auth/login", new { email, senha }, ct);
+        await _tokenStorage.SetKycAccessTokenAsync(response.AccessToken);
+    }
+
+    public async Task<PagedResult<KycListItem>> ListPendingAsync(KycListFilter filter, CancellationToken ct = default)
+    {
+        await EnsureSessaoAsync();
         var query = new List<string> { $"limit={filter.Limit}" };
         if (!string.IsNullOrEmpty(filter.Cursor))
             query.Add($"cursor={Uri.EscapeDataString(filter.Cursor)}");
 
-        return _api.GetPagedAsync<KycListItem>("admin/kyc/pending?" + string.Join("&", query), ct);
+        return await _api.GetPagedAsync<KycListItem>(_prefix + "admin/kyc/pending?" + string.Join("&", query), ct);
+    }
+
+    public async Task<KycDetail> GetByIdAsync(string kycId, CancellationToken ct = default)
+    {
+        await EnsureSessaoAsync();
+        var kyc = await _api.GetAsync<KycDetail>($"{_prefix}kyc/{Uri.EscapeDataString(kycId)}", ct);
+        _logger.LogDebug("KYC {Id}: documento_url={Doc} selfie_url={Selfie}", kycId, kyc.DocumentoUrl, kyc.SelfieUrl);
+        kyc.DocumentoUrl = UrlAbsoluta(kyc.DocumentoUrl);
+        kyc.SelfieUrl = UrlAbsoluta(kyc.SelfieUrl);
+        return kyc;
     }
 
     public Task ApproveAsync(string kycId, CancellationToken ct = default)
-        => _api.PatchAsync<object>($"kyc/{Uri.EscapeDataString(kycId)}/approve", null, ct);
+        => _api.PatchAsync<object>($"{_prefix}kyc/{Uri.EscapeDataString(kycId)}/approve", null, ct);
 
     public Task RejectAsync(string kycId, string motivo, CancellationToken ct = default)
         => _api.PatchAsync<object>(
-            $"kyc/{Uri.EscapeDataString(kycId)}/reject",
+            $"{_prefix}kyc/{Uri.EscapeDataString(kycId)}/reject",
             new { motivo },
             ct);
 
-    public async Task<string> GetFileDataUrlAsync(string caminho, CancellationToken ct = default)
+    // Signed URL relativa ("/api/v1/...") seria resolvida pelo navegador contra o próprio Gestor;
+    // completa com o host da API que a emitiu.
+    private string? UrlAbsoluta(string? url)
     {
-        // caminho vem do backend como "kyc/<usuario_id>/<arquivo>"
-        var relativo = caminho.TrimStart('/');
-        if (relativo.StartsWith("kyc/", StringComparison.OrdinalIgnoreCase))
-            relativo = relativo["kyc/".Length..];
-        var (bytes, contentType) = await _api.GetBytesAsync("kyc/files/" + relativo, ct);
-        return $"data:{contentType};base64,{Convert.ToBase64String(bytes)}";
+        if (string.IsNullOrWhiteSpace(url)) return url;
+        if (Uri.IsWellFormedUriString(url, UriKind.Absolute)) return CorrigirSupabase(url);
+        var baseUri = new Uri(ApiSeparada ? _prefix : _api.BaseAddress?.ToString() ?? "/", UriKind.Absolute);
+        return new Uri(baseUri, url).ToString();
+    }
+
+    // A API monta a signed URL do Supabase sem o "/storage/v1" ("https://x.supabase.co/object/sign/..."),
+    // que responde erro; o endereço certo é "https://x.supabase.co/storage/v1/object/sign/...".
+    private static string CorrigirSupabase(string url)
+    {
+        var uri = new Uri(url);
+        if (!uri.Host.EndsWith(".supabase.co", StringComparison.OrdinalIgnoreCase)
+            || !uri.AbsolutePath.StartsWith("/object/", StringComparison.OrdinalIgnoreCase))
+            return url;
+        return new UriBuilder(uri) { Path = "/storage/v1" + uri.AbsolutePath }.Uri.ToString();
+    }
+
+    // Sessões abertas antes do login na API do KYC não têm o token dela — explica em vez de
+    // deixar a API responder um "Not authenticated" genérico.
+    private async Task EnsureSessaoAsync()
+    {
+        if (ApiSeparada && string.IsNullOrEmpty(await _tokenStorage.GetKycAccessTokenAsync()))
+            throw new InvalidOperationException(
+                "Sem acesso à API do KYC. Saia e entre novamente no Gestor. Se continuar, o login com este e-mail e senha foi recusado pela API do KYC (veja o log: \"Falha ao autenticar na API do KYC\").");
     }
 }

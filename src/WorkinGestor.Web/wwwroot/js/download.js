@@ -9,11 +9,4 @@ window.downloadFileFromBase64 = (filename, base64Content, mimeType) => {
     link.click();
     document.body.removeChild(link);
 };
-
-// Anexos protegidos (KYC) chegam do servidor como data URL. Converter para blob: permite
-// abrir num <a target="_blank"> — o navegador bloqueia abrir data: numa aba nova, e o
-// PDF só aparece no leitor nativo assim.
-window.workinFiles = {
-    toBlobUrl: async (dataUrl) => URL.createObjectURL(await (await fetch(dataUrl)).blob()),
-    revoke: (urls) => urls.forEach(u => URL.revokeObjectURL(u)),
-};
+

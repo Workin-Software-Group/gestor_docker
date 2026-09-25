@@ -1,86 +1,134 @@
 @page "/admin/kyc"
-@implements IAsyncDisposable
 @inject IKycService KycService
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
-@inject IJSRuntime JS
 
 <PageTitle>Verificações (KYC) · Workin Gestor</PageTitle>
 
 <AuthorizeView Roles="Admin">
     <Authorized>
         <AdminBreadcrumb Current="Verificações (KYC)" />
-        <PageHeader Title="Verificações de Identidade (KYC)" Subtitle="Aprove ou recuse documentos enviados pelos prestadores para validação." />
+        <PageHeader Title="Verificações de Identidade (KYC)" Subtitle="Aprove ou recuse documentos enviados pelos prestadores para validação.">
+            <MudTooltip Text="Recarregar fila">
+                <MudIconButton Icon="@Icons.Material.Filled.Refresh" Variant="Variant.Outlined" Size="Size.Small"
+                               Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                               OnClick="@(() => LoadAsync(reset: false))" aria-label="Recarregar fila" />
+            </MudTooltip>
+        </PageHeader>
 
         @if (_error is not null)
         {
-            <MudAlert Severity="Severity.Error">Erro: @_error</MudAlert>
+            <div class="list-panel">
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar a fila: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               OnClick="@(() => LoadAsync(reset: false))">
+                        Tentar novamente
+                    </MudButton>
+                </div>
+            </div>
         }
-        else if (_items.Count == 0 && !_loading)
+        else if (_loading && !_loadedOnce)
         {
-            <MudAlert Severity="Severity.Success">Nenhuma verificação pendente. 🎉</MudAlert>
-        }
-        else
-        {
-            @if (_loading && _items.Count == 0)
-            {
-                <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
-            }
-
             <div class="kyc-grid">
-                @foreach (var item in _items)
+                @for (var i = 0; i < 3; i++)
                 {
                     <div class="kyc-card">
                         <div class="kyc-card-head">
-                            <div class="kyc-icon"><MudIcon Icon="@Icons.Material.Filled.VerifiedUser" /></div>
+                            <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="42px" Height="42px" Class="rounded-lg" />
+                            <div style="flex:1;"><MudSkeleton Width="60%" /><MudSkeleton Width="40%" /></div>
+                        </div>
+                        <MudSkeleton Width="70%" />
+                        <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="36px" Class="rounded-lg" />
+                    </div>
+                }
+            </div>
+        }
+        else if (_items.Count == 0 && _pageIndex == 0)
+        {
+            <div class="wg-card kyc-allclear">
+                <span class="kyc-allclear-icon"><MudIcon Icon="@Icons.Material.Filled.TaskAlt" Size="Size.Large" /></span>
+                <h2 class="wg-card-title">Fila zerada</h2>
+                <p class="wg-card-caption">Nenhuma verificação pendente. Quando um prestador enviar documentos, eles aparecem aqui.</p>
+            </div>
+        }
+        else
+        {
+            <div class="kyc-queue-info">
+                <MudIcon Icon="@Icons.Material.Filled.FormatListNumbered" Size="Size.Small" />
+                <span>
+                    <strong>@_items.Count@(_hasMore ? "+" : "")</strong> aguardando análise ·
+                    ordem de chegada, mais antigas primeiro
+                </span>
+            </div>
+
+            <div class="kyc-grid wg-stagger">
+                @for (var i = 0; i < _items.Count; i++)
+                {
+                    var item = _items[i];
+                    var posicao = _pageIndex * _filter.Limit + i + 1;
+                    var late = IsLate(item);
+                    <div class="kyc-card @(late ? "kyc-card-late" : "")" @key="item.Id">
+                        <div class="kyc-card-head">
+                            <span class="kyc-position" title="Posição na fila">#@posicao</span>
                             <div class="kyc-head-text">
-                                <span class="kyc-user mono">@TruncateId(item.UsuarioId)</span>
-                                <span class="kyc-date">Enviado em @(item.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")</span>
+                                <span class="kyc-label">Usuário</span>
+                                <CopyableText Value="@item.UsuarioId" MaxLength="18" Label="ID do usuário" />
                             </div>
-                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Filled">PENDENTE</MudChip>
+                            @if (_busyId == item.Id)
+                            {
+                                <MudProgressCircular Indeterminate="true" Size="Size.Small" Color="Color.Primary" />
+                            }
                         </div>
 
-                        <div class="kyc-attachments">
-                            @if (!string.IsNullOrEmpty(item.DocumentoUrl))
+                        <div class="kyc-wait @(late ? "kyc-wait-late" : "")">
+                            <MudIcon Icon="@Icons.Material.Filled.Schedule" Style="font-size: 16px;" />
+                            <span>Aguardando desde <RelativeTime Value="@item.CriadoEm" /></span>
+                            @if (late)
                             {
-                                @Thumb(item.DocumentoUrl, Icons.Material.Filled.Description, "Documento")
+                                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="my-0 ml-auto">+3 dias</MudChip>
                             }
-                            @if (!string.IsNullOrEmpty(item.SelfieUrl))
-                            {
-                                @Thumb(item.SelfieUrl, Icons.Material.Filled.AccountBox, "Selfie")
-                            }
+                        </div>
+
+                        <div class="kyc-files">
+                            <span class="kyc-file @(string.IsNullOrEmpty(item.DocumentoUrl) ? "kyc-file-missing" : "")">
+                                <MudIcon Icon="@(string.IsNullOrEmpty(item.DocumentoUrl) ? Icons.Material.Filled.RemoveCircleOutline : Icons.Material.Filled.Description)" Style="font-size: 16px;" />
+                                Documento
+                            </span>
+                            <span class="kyc-file @(string.IsNullOrEmpty(item.SelfieUrl) ? "kyc-file-missing" : "")">
+                                <MudIcon Icon="@(string.IsNullOrEmpty(item.SelfieUrl) ? Icons.Material.Filled.RemoveCircleOutline : Icons.Material.Filled.AccountBox)" Style="font-size: 16px;" />
+                                Selfie
+                            </span>
                         </div>
 
                         <div class="kyc-actions">
-                            <MudButton Color="Color.Error" Variant="Variant.Outlined"
-                                       StartIcon="@Icons.Material.Filled.Close"
-                                       OnClick="@(() => RejectAsync(item))">
-                                Recusar
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                                       StartIcon="@Icons.Material.Filled.ImageSearch"
+                                       Href="@($"/admin/kyc/{item.Id}")" Disabled="@(_busyId == item.Id)">
+                                Revisar documentos
                             </MudButton>
-                            <MudButton Color="Color.Success" Variant="Variant.Filled"
-                                       StartIcon="@Icons.Material.Filled.Check"
-                                       OnClick="@(() => ApproveAsync(item))">
-                                Aprovar
-                            </MudButton>
+                            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true"
+                                     AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight"
+                                     Disabled="@(_busyId is not null)" aria-label="Ações rápidas">
+                                <MudMenuItem Icon="@Icons.Material.Filled.Check" IconColor="Color.Success"
+                                             OnClick="@(() => ApproveAsync(item))">
+                                    Aprovar sem abrir
+                                </MudMenuItem>
+                                <MudMenuItem Icon="@Icons.Material.Filled.Close" IconColor="Color.Error"
+                                             OnClick="@(() => RejectAsync(item))">
+                                    Recusar sem abrir
+                                </MudMenuItem>
+                            </MudMenu>
                         </div>
                     </div>
                 }
             </div>
 
-            <div class="d-flex justify-space-between align-center mt-4">
-                <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                    Página @(_pageIndex + 1) — @_items.Count pendente(s)
-                </MudText>
-                <div>
-                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
-                               OnClick="@PreviousAsync" Disabled="@(_loading || _pageIndex == 0)">
-                        Anterior
-                    </MudButton>
-                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
-                               OnClick="@NextAsync" Disabled="@(_loading || !_hasMore)">
-                        Próxima
-                    </MudButton>
-                </div>
+            <div class="list-panel mt-4">
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit" PageSizeChanged="@OnPageSizeChangedAsync"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="verificações"
+                               OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
             </div>
         }
     </Authorized>
@@ -90,104 +138,143 @@
 </AuthorizeView>
 
 <style>
-    .kyc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.1rem; }
+    .kyc-queue-info {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        margin-bottom: 0.9rem;
+        font-size: 0.85rem;
+        color: var(--mud-palette-text-secondary);
+    }
+    .kyc-queue-info strong { color: var(--mud-palette-text-primary); }
+
+    .kyc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.1rem; }
     .kyc-card {
         background: var(--mud-palette-surface);
         border: 1px solid var(--mud-palette-lines-default);
         border-radius: 14px;
         box-shadow: 0 1px 2px rgba(20,10,30,0.05);
-        padding: 1.25rem;
+        padding: 1.15rem;
         display: flex;
         flex-direction: column;
-        gap: 1rem;
+        gap: 0.85rem;
+        transition: border-color .15s ease, box-shadow .15s ease;
     }
-    .kyc-card-head { display: flex; align-items: flex-start; gap: 0.85rem; }
-    .kyc-icon {
+    .kyc-card:hover { border-color: rgba(var(--mud-palette-primary-rgb), 0.4); box-shadow: 0 6px 20px -8px rgba(20,10,30,0.18); }
+    .kyc-card-late { border-color: rgba(var(--mud-palette-warning-rgb), 0.55); }
+
+    .kyc-card-head { display: flex; align-items: center; gap: 0.85rem; }
+    .kyc-position {
         flex-shrink: 0;
         width: 42px; height: 42px;
         border-radius: 11px;
-        background: rgba(var(--mud-palette-warning-rgb), 0.16);
-        color: var(--mud-palette-warning-darken);
         display: flex; align-items: center; justify-content: center;
+        background: rgba(var(--mud-palette-primary-rgb), 0.12);
+        color: var(--mud-palette-primary);
+        font-weight: 800;
+        font-size: 0.9rem;
+        font-variant-numeric: tabular-nums;
     }
-    .kyc-head-text { display: flex; flex-direction: column; gap: 0.15rem; flex: 1; min-width: 0; }
-    .kyc-user { font-weight: 700; font-size: 0.92rem; color: var(--mud-palette-text-primary); }
-    .kyc-date { font-size: 0.78rem; color: var(--mud-palette-text-secondary); }
-
-    .kyc-attachments { display: flex; gap: 0.85rem; flex-wrap: wrap; }
-
-    /* Miniatura do anexo, com fallback visível quando a URL não carrega — antes o link
-       simplesmente abria uma aba em branco/erro, sem nenhum sinal prévio de que o arquivo
-       estava fora do ar (URLs antigas de teste apontando pra hosts que não existem mais). */
-    .kyc-thumb {
-        position: relative;
-        display: flex; flex-direction: column; align-items: center; gap: 0.4rem;
-        width: 96px;
-        text-decoration: none;
+    .kyc-head-text { display: flex; flex-direction: column; gap: 0.1rem; flex: 1; min-width: 0; }
+    .kyc-label {
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
         color: var(--mud-palette-text-secondary);
     }
-    .kyc-thumb img, .kyc-thumb-box {
-        width: 96px; height: 96px; object-fit: cover; border-radius: 10px;
-        border: 1px solid var(--mud-palette-lines-default);
-        background: rgba(20,10,30,0.04);
-        transition: border-color .12s ease;
-    }
-    .kyc-thumb-box { display: flex; align-items: center; justify-content: center; }
-    .kyc-thumb:hover img, .kyc-thumb:hover .kyc-thumb-box { border-color: rgba(var(--mud-palette-primary-rgb), 0.5); }
-    .kyc-thumb-loading { pointer-events: none; cursor: default; }
-    .kyc-thumb-label {
-        display: flex; align-items: center; gap: 0.3rem;
-        font-size: 0.74rem; font-weight: 600;
-    }
-    .kyc-thumb-broken-badge { display: none; }
 
-    .kyc-thumb-broken { pointer-events: none; cursor: default; }
-    .kyc-thumb-broken img, .kyc-thumb-broken .kyc-thumb-box { visibility: hidden; }
-    .kyc-thumb-broken .kyc-thumb-label { visibility: hidden; }
-    .kyc-thumb-broken::before {
-        content: "";
-        position: absolute; top: 0; left: 0; width: 96px; height: 96px;
-        border-radius: 10px;
-        background: rgba(var(--mud-palette-error-rgb), 0.08);
-        border: 1px dashed rgba(var(--mud-palette-error-rgb), 0.4);
-    }
-    .kyc-thumb-broken .kyc-thumb-broken-badge {
+    .kyc-wait { display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; color: var(--mud-palette-text-secondary); }
+    .kyc-wait-late { color: var(--mud-palette-warning-darken); font-weight: 600; }
+
+    .kyc-files { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .kyc-file {
         display: inline-flex;
-        position: absolute; top: 38px; left: 50%; transform: translateX(-50%);
-        font-size: 0.68rem; font-weight: 700; white-space: nowrap;
-        color: var(--mud-palette-error-darken);
-        background: var(--mud-palette-surface);
-        padding: 2px 8px; border-radius: 999px;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 2px 10px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        background: rgba(var(--mud-palette-success-rgb), 0.12);
+        color: var(--mud-palette-success-darken);
+    }
+    .kyc-file-missing {
+        background: rgba(var(--mud-palette-error-rgb), 0.1);
+        color: var(--mud-palette-error);
+        text-decoration: line-through;
     }
 
-    .kyc-actions { display: flex; gap: 0.6rem; margin-top: auto; padding-top: 0.25rem; }
+    .kyc-actions { display: flex; align-items: center; gap: 0.35rem; margin-top: auto; }
+
+    .kyc-allclear {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 0.4rem;
+        padding: 3rem 1.5rem;
+    }
+    .kyc-allclear p { margin: 0; max-width: 46ch; }
+    .kyc-allclear-icon {
+        width: 64px; height: 64px;
+        border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        margin-bottom: 0.5rem;
+        background: rgba(var(--mud-palette-success-rgb), 0.14);
+        color: var(--mud-palette-success-darken);
+    }
 </style>
 
 @code {
     private readonly KycListFilter _filter = new() { Limit = 20 };
     private List<KycListItem> _items = new();
-    private bool _loading, _hasMore;
+    private bool _loading, _hasMore, _loadedOnce;
     private string? _error;
+    private string? _busyId;
+    private int _loadVersion;
     private readonly Stack<string?> _history = new();
     private string? _nextCursor;
     private int _pageIndex;
+
+    // Verificação parada há mais de 3 dias ganha destaque — mesmo critério de Disputas e Saques.
+    private static bool IsLate(KycListItem k) =>
+        k.CriadoEm is not null && (DateTime.Now - k.CriadoEm.Value).TotalDays > 3;
 
     protected override Task OnInitializedAsync() => LoadAsync(reset: true);
 
     private async Task LoadAsync(bool reset)
     {
+        // Descarta respostas antigas que cheguem depois de uma carga mais nova.
+        var version = ++_loadVersion;
         _loading = true;
         _error = null;
         if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
         try
         {
             var result = await KycService.ListPendingAsync(_filter);
+            if (version != _loadVersion) return;
             _items = result.Items.ToList();
             _hasMore = result.HasMore;
             _nextCursor = result.NextCursor;
+            _loadedOnce = true;
         }
-        catch (Exception ex) { _error = ex.Message; _items = new(); }
-        finally { _loading = false; }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
+    }
+
+    private Task OnPageSizeChangedAsync(int value)
+    {
+        _filter.Limit = value;
+        return LoadAsync(reset: true);
     }
 
     private async Task NextAsync()
@@ -211,8 +298,9 @@
     {
         var parameters = new DialogParameters
         {
-            ["ContentText"] = "Confirma aprovar esta verificação? O usuário será marcado como verificado.",
-            ["ButtonText"] = "Aprovar",
+            ["ContentText"] = "Aprovar sem abrir os documentos? O usuário será marcado como verificado. " +
+                              "O recomendado é revisar o documento e a selfie antes.",
+            ["ButtonText"] = "Aprovar mesmo assim",
             ["Color"] = Color.Success,
             ["Icon"] = Icons.Material.Filled.CheckCircle,
         };
@@ -220,6 +308,7 @@
         var result = await dialog.Result;
         if (result is null || result.Canceled) return;
 
+        _busyId = item.Id;
         try
         {
             await KycService.ApproveAsync(item.Id);
@@ -227,15 +316,18 @@
             Snackbar.Add("Verificação aprovada.", Severity.Success);
         }
         catch (Exception ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        finally { _busyId = null; }
     }
 
     private async Task RejectAsync(KycListItem item)
     {
-        var dialog = await DialogService.ShowAsync<RejectKycDialog>("Recusar KYC");
+        var dialog = await DialogService.ShowAsync<RejectKycDialog>("Recusar KYC",
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
         var result = await dialog.Result;
         if (result is null || result.Canceled || result.Data is not string motivo || string.IsNullOrWhiteSpace(motivo))
             return;
 
+        _busyId = item.Id;
         try
         {
             await KycService.RejectAsync(item.Id, motivo.Trim());
@@ -243,105 +335,6 @@
             Snackbar.Add("Verificação recusada.", Severity.Info);
         }
         catch (Exception ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
-    }
-
-    private static string TruncateId(string? id) =>
-        string.IsNullOrEmpty(id) ? "—" : (id.Length > 12 ? id[..12] + "…" : id);
-
-    private static bool IsPdfUrl(string? url)
-    {
-        if (string.IsNullOrEmpty(url)) return false;
-        var path = url.Split('?', '#')[0];
-        return path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsAbsoluteUrl(string url) =>
-        url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-        url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
-
-    // Anexos resolvidos (caminho do backend -> URL exibível). Caminhos "kyc/..." são privados:
-    // baixados pela API com o token do admin e convertidos em blob: no navegador. URLs http
-    // absolutas (dados antigos) continuam sendo usadas direto.
-    private sealed record Anexo(string? Url, bool IsPdf, bool Falhou);
-    private readonly Dictionary<string, Anexo> _anexos = new();
-    private readonly HashSet<string> _carregando = new();
-    private readonly List<string> _blobUrls = new();
-
-    protected override void OnAfterRender(bool firstRender)
-    {
-        // JS interop só funciona após o render interativo, por isso o download fica aqui.
-        foreach (var caminho in _items.SelectMany(i => new[] { i.DocumentoUrl, i.SelfieUrl }))
-        {
-            if (!string.IsNullOrEmpty(caminho) && !_anexos.ContainsKey(caminho) && _carregando.Add(caminho))
-                _ = CarregarAnexoAsync(caminho);
-        }
-    }
-
-    private async Task CarregarAnexoAsync(string caminho)
-    {
-        try
-        {
-            if (IsAbsoluteUrl(caminho))
-            {
-                _anexos[caminho] = new Anexo(caminho, IsPdfUrl(caminho), false);
-            }
-            else
-            {
-                var dataUrl = await KycService.GetFileDataUrlAsync(caminho);
-                var blobUrl = await JS.InvokeAsync<string>("workinFiles.toBlobUrl", dataUrl);
-                _blobUrls.Add(blobUrl);
-                var isPdf = dataUrl.StartsWith("data:application/pdf", StringComparison.OrdinalIgnoreCase) || IsPdfUrl(caminho);
-                _anexos[caminho] = new Anexo(blobUrl, isPdf, false);
-            }
-        }
-        catch (Exception)
-        {
-            _anexos[caminho] = new Anexo(null, IsPdfUrl(caminho), true);
-        }
-        finally
-        {
-            _carregando.Remove(caminho);
-        }
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private RenderFragment Thumb(string caminho, string icone, string rotulo) => __builder =>
-    {
-        _anexos.TryGetValue(caminho, out var anexo);
-        var classes = "kyc-thumb"
-            + (anexo is null ? " kyc-thumb-loading" : "")
-            + (anexo?.Falhou == true ? " kyc-thumb-broken" : "");
-        var texto = anexo?.IsPdf == true ? $"{rotulo} (PDF)" : rotulo;
-
-        <a href="@anexo?.Url" target="_blank" rel="noopener" class="@classes"
-           title="@($"Abrir {texto.ToLowerInvariant()} em nova aba")">
-            @if (anexo is null)
-            {
-                <div class="kyc-thumb-box"><MudProgressCircular Size="Size.Small" Indeterminate="true" /></div>
-            }
-            else if (anexo.IsPdf)
-            {
-                <div class="kyc-thumb-box">
-                    <MudIcon Icon="@Icons.Material.Filled.PictureAsPdf" Size="Size.Large" Color="Color.Error" />
-                </div>
-            }
-            else
-            {
-                <img src="@anexo.Url" alt="@rotulo" loading="lazy"
-                     onerror="this.closest('.kyc-thumb').classList.add('kyc-thumb-broken')" />
-            }
-            <span class="kyc-thumb-label">
-                <MudIcon Icon="@icone" Size="Size.Small" />
-                @texto
-            </span>
-            <span class="kyc-thumb-broken-badge">Indisponível</span>
-        </a>
-    };
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_blobUrls.Count == 0) return;
-        try { await JS.InvokeVoidAsync("workinFiles.revoke", _blobUrls); }
-        catch (JSDisconnectedException) { /* circuito já caiu; o navegador libera sozinho */ }
+        finally { _busyId = null; }
     }
 }

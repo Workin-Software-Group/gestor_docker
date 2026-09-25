@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.Logging;
 using WorkinGestor.Application.Auth;
 using WorkinGestor.Application.Common;
+using WorkinGestor.Application.Kyc;
 using WorkinGestor.Infrastructure.Api;
 
 namespace WorkinGestor.Infrastructure.Auth;
@@ -16,15 +17,18 @@ public sealed class WorkinAuthStateProvider : AuthenticationStateProvider
 {
     private readonly IAuthService _authService;
     private readonly ITokenStorage _tokenStorage;
+    private readonly IKycService _kycService;
     private readonly ILogger<WorkinAuthStateProvider> _logger;
 
     public WorkinAuthStateProvider(
         IAuthService authService,
         ITokenStorage tokenStorage,
+        IKycService kycService,
         ILogger<WorkinAuthStateProvider> logger)
     {
         _authService = authService;
         _tokenStorage = tokenStorage;
+        _kycService = kycService;
         _logger = logger;
     }
 
@@ -60,6 +64,11 @@ public sealed class WorkinAuthStateProvider : AuthenticationStateProvider
         _logger.LogInformation("SignIn: {Email}", email);
         var response = await _authService.LoginAsync(email, senha, ct);
         await _tokenStorage.SetAsync(response.AccessToken, response.RefreshToken, response.Usuario);
+
+        // A API do KYC pode ser outra (KycBaseUrl) e só aceita token emitido por ela. Falhar
+        // aqui não impede o login no Gestor — só a tela de KYC fica sem acesso.
+        try { await _kycService.SignInAsync(email, senha, ct); }
+        catch (Exception ex) { _logger.LogWarning(ex, "Falha ao autenticar na API do KYC"); }
 
         NotifyAuthenticationStateChanged(Task.FromResult(
             new AuthenticationState(BuildPrincipal(response.Usuario))));
