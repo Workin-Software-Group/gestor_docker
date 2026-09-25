@@ -10,143 +10,264 @@
         <AdminBreadcrumb Current="Saques" />
         <PageHeader Title="Saques" Subtitle="Solicitações de saque dos prestadores — processe marcando como concluído ou falho." />
 
-        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4">
-            <MudGrid Spacing="2">
-                <MudItem xs="12" sm="6" md="4">
-                    <MudSelect T="string?" Label="Status" Value="@_filter.Status"
-                               ValueChanged="@(v => _filter.Status = v)"
-                               Variant="Variant.Outlined" Dense="true" Clearable="true">
-                        <MudSelectItem T="string?" Value="@null">Todos</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@WithdrawalStatuses.Solicitado">Solicitado</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@WithdrawalStatuses.EmProcessamento">Em processamento</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@WithdrawalStatuses.Concluido">Concluído</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@WithdrawalStatuses.Falhou">Falhou</MudSelectItem>
-                        <MudSelectItem T="string?" Value="@WithdrawalStatuses.Cancelado">Cancelado</MudSelectItem>
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="12" sm="6" md="4" Class="d-flex justify-end">
-                    <MudButton StartIcon="@Icons.Material.Filled.Refresh" Color="Color.Primary"
-                               Variant="Variant.Filled" OnClick="@ReloadAsync" Disabled="@_loading">
-                        Aplicar filtros
-                    </MudButton>
-                </MudItem>
-            </MudGrid>
-        </MudPaper>
+        <div class="list-panel">
+            <div class="list-toolbar">
+                <MudToggleGroup T="string" Value="@(_filter.Status ?? "todos")" ValueChanged="@OnStatusChangedAsync"
+                                Size="Size.Small" Color="Color.Primary" Outlined="true" CheckMark="false" Class="list-toggle">
+                    <MudToggleItem Value="@("todos")" Text="Todos" />
+                    @foreach (var s in Statuses)
+                    {
+                        <MudToggleItem Value="@s.Key" Text="@s.Plural" />
+                    }
+                </MudToggleGroup>
 
-        @if (_error is not null)
-        {
-            <MudAlert Severity="Severity.Error">Erro: @_error</MudAlert>
-        }
-        else
-        {
-            <MudPaper Elevation="2">
-                <MudTable Items="@_items" Dense="true" Hover="true"
-                          Loading="@_loading" LoadingProgressColor="Color.Primary"
-                          Context="row">
+                <MudSpacer />
+                @if (PendingOnPage.Count > 0)
+                {
+                    <span class="wd-pending">
+                        <MudIcon Icon="@Icons.Material.Filled.PendingActions" Size="Size.Small" />
+                        <strong>@PendingOnPage.Count</strong> a processar nesta página ·
+                        <strong>@PendingOnPage.Sum(w => w.Valor ?? 0).ToString("C", PtBr)</strong>
+                    </span>
+                }
+                <MudTooltip Text="Recarregar">
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
+                                   Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                                   OnClick="@(() => LoadAsync(reset: false))" aria-label="Recarregar" />
+                </MudTooltip>
+            </div>
+
+            @if (_error is not null)
+            {
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar saques: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               OnClick="@(() => LoadAsync(reset: false))">
+                        Tentar novamente
+                    </MudButton>
+                </div>
+            }
+            else if (_loading && !_loadedOnce)
+            {
+                <div class="list-skeleton">
+                    @for (var i = 0; i < 6; i++)
+                    {
+                        <div class="list-skeleton-row">
+                            <MudSkeleton Width="100px" Height="28px" />
+                            <MudSkeleton Width="110px" Height="26px" />
+                            <MudSkeleton Width="80px" />
+                            <MudSkeleton Width="80px" />
+                            <MudSkeleton Width="90px" />
+                            <MudSkeleton Width="160px" Height="32px" Style="margin-left:auto;" />
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Breakpoint="Breakpoint.Sm"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary" Context="row"
+                          Class="list-table" RowClassFunc="@((w, _) => "list-row" + (w.Id == _flashId ? " wd-row-flash" : ""))">
                     <HeaderContent>
-                        <MudTh>ID</MudTh>
-                        <MudTh>Usuário</MudTh>
                         <MudTh Style="text-align:right;">Valor</MudTh>
                         <MudTh>Status</MudTh>
-                        <MudTh>Conta bancária</MudTh>
-                        <MudTh>Solicitado em</MudTh>
-                        <MudTh Style="text-align:right;">Ações</MudTh>
+                        <MudTh>Usuário</MudTh>
+                        <MudTh>Conta</MudTh>
+                        <MudTh>Solicitado</MudTh>
+                        <MudTh>Processado</MudTh>
+                        <MudTh Style="text-align:right;"><span class="sr-only">Ações</span></MudTh>
                     </HeaderContent>
                     <RowTemplate>
-                        <MudTd DataLabel="ID"><span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.Id)</span></MudTd>
-                        <MudTd DataLabel="Usuário"><span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.UsuarioId)</span></MudTd>
                         <MudTd DataLabel="Valor" Style="text-align:right;">
-                            <strong>@(row.Valor?.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) ?? "—")</strong>
+                            <span class="wd-value">@(row.Valor?.ToString("C", PtBr) ?? "—")</span>
                         </MudTd>
                         <MudTd DataLabel="Status">
-                            <MudChip T="string" Size="Size.Small" Color="@StatusColor(row.Status)" Variant="Variant.Filled">
-                                @row.Status
-                            </MudChip>
+                            @{ var info = StatusInfo(row.Status); }
+                            <MudChip T="string" Size="Size.Small" Color="@info.Color" Icon="@info.Icon" Class="my-0">@info.Label</MudChip>
                             @if (row.Status == WithdrawalStatuses.Falhou && !string.IsNullOrWhiteSpace(row.MotivoFalha))
                             {
-                                <MudTooltip Text="@row.MotivoFalha">
-                                    <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" Class="ml-1" />
-                                </MudTooltip>
+                                <div class="wd-note wd-note-error" title="@row.MotivoFalha">@row.MotivoFalha</div>
+                            }
+                            else if (row.Status == WithdrawalStatuses.Concluido && !string.IsNullOrWhiteSpace(row.CodigoTransferencia))
+                            {
+                                <div class="wd-note">
+                                    Cód. <CopyableText Value="@row.CodigoTransferencia" MaxLength="14" Label="Código de transferência" />
+                                </div>
                             }
                         </MudTd>
-                        <MudTd DataLabel="Conta"><span style="font-family: monospace; font-size: 0.8em;">@TruncateId(row.ContaBancariaId)</span></MudTd>
-                        <MudTd DataLabel="Solicitado em">@(row.SolicitadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "—")</MudTd>
-                        <MudTd DataLabel="Ações" Style="text-align:right;">
-                            @if (row.Status is WithdrawalStatuses.Solicitado or WithdrawalStatuses.EmProcessamento)
+                        <MudTd DataLabel="Usuário"><CopyableText Value="@row.UsuarioId" Label="ID do usuário" /></MudTd>
+                        <MudTd DataLabel="Conta"><CopyableText Value="@row.ContaBancariaId" Label="ID da conta" /></MudTd>
+                        <MudTd DataLabel="Solicitado">
+                            <span class="@(IsLate(row) ? "wd-late" : null)">
+                                @if (IsLate(row))
+                                {
+                                    <MudTooltip Text="Aguardando há mais de 3 dias">
+                                        <MudIcon Icon="@Icons.Material.Filled.Schedule" Style="font-size: 15px; vertical-align: -3px;" />
+                                    </MudTooltip>
+                                }
+                                <RelativeTime Value="@row.SolicitadoEm" />
+                            </span>
+                        </MudTd>
+                        <MudTd DataLabel="Processado"><RelativeTime Value="@row.ProcessadoEm" /></MudTd>
+                        <MudTd DataLabel="Ações" Style="text-align:right; white-space:nowrap;">
+                            @if (IsPending(row))
                             {
-                                <MudTooltip Text="Marcar como concluído">
-                                    <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.CheckCircle"
-                                                   Color="Color.Success" Disabled="@_processing"
-                                                   OnClick="@(() => CompleteAsync(row))" />
-                                </MudTooltip>
-                                <MudTooltip Text="Marcar como falho (estorna o valor)">
-                                    <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Cancel"
-                                                   Color="Color.Error" Disabled="@_processing"
-                                                   OnClick="@(() => FailAsync(row))" />
-                                </MudTooltip>
-                            }
-                            else
-                            {
-                                <MudText Typo="Typo.caption" Class="mud-text-secondary">—</MudText>
+                                @if (_processingId == row.Id)
+                                {
+                                    <MudProgressCircular Indeterminate="true" Size="Size.Small" Color="Color.Primary" />
+                                }
+                                else
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+                                               StartIcon="@Icons.Material.Filled.Close" Disabled="@(_processingId is not null)"
+                                               OnClick="@(() => ProcessAsync(row, success: false))" Class="mr-1">
+                                        Falhou
+                                    </MudButton>
+                                    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success"
+                                               StartIcon="@Icons.Material.Filled.Check" Disabled="@(_processingId is not null)"
+                                               OnClick="@(() => ProcessAsync(row, success: true))">
+                                        Concluir
+                                    </MudButton>
+                                }
                             }
                         </MudTd>
                     </RowTemplate>
                     <NoRecordsContent>
-                        <EmptyState Icon="@Icons.Material.Filled.AccountBalanceWallet" Text="Nenhum saque encontrado com esse filtro." />
+                        @if (_filter.Status is WithdrawalStatuses.Solicitado or WithdrawalStatuses.EmProcessamento)
+                        {
+                            <EmptyState Icon="@Icons.Material.Filled.TaskAlt" Text="Nenhum saque aguardando — tudo processado." />
+                        }
+                        else
+                        {
+                            <EmptyState Icon="@Icons.Material.Filled.AccountBalanceWallet" Text="Nenhum saque encontrado com esse filtro." />
+                        }
                     </NoRecordsContent>
                 </MudTable>
-            </MudPaper>
 
-            <div class="d-flex justify-space-between align-center mt-4">
-                <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                    Página @(_pageIndex + 1) — @_items.Count resultado(s)
-                </MudText>
-                <div>
-                    <MudButton StartIcon="@Icons.Material.Filled.NavigateBefore"
-                               OnClick="@PreviousAsync" Disabled="@(_loading || _pageIndex == 0)">
-                        Anterior
-                    </MudButton>
-                    <MudButton EndIcon="@Icons.Material.Filled.NavigateNext"
-                               OnClick="@NextAsync" Disabled="@(_loading || !_hasMore)">
-                        Próxima
-                    </MudButton>
-                </div>
-            </div>
-        }
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit" PageSizeChanged="@OnPageSizeChangedAsync"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="saques"
+                               OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
+            }
+        </div>
     </Authorized>
     <NotAuthorized>
         <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
     </NotAuthorized>
 </AuthorizeView>
 
+<style>
+    .wd-pending {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.82rem;
+        color: var(--mud-palette-text-secondary);
+    }
+    .wd-pending .mud-icon-root { color: var(--mud-palette-warning-darken); }
+    .wd-pending strong { color: var(--mud-palette-text-primary); font-variant-numeric: tabular-nums; }
+
+    .wd-value { font-size: 0.95rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .wd-note {
+        margin-top: 0.3rem;
+        max-width: 240px;
+        font-size: 0.75rem;
+        color: var(--mud-palette-text-secondary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .wd-note-error { color: var(--mud-palette-error); }
+    .wd-late { color: var(--mud-palette-warning-darken); font-weight: 600; }
+
+    /* Linha recém-processada pisca de leve pra o admin ver o que mudou */
+    @@keyframes wd-flash {
+        from { background-color: rgba(var(--mud-palette-primary-rgb), 0.16); }
+        to   { background-color: transparent; }
+    }
+    .wd-row-flash > td { animation: wd-flash 1.6s ease-out; }
+    @@media (prefers-reduced-motion: reduce) { .wd-row-flash > td { animation: none; } }
+</style>
+
 @code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    private sealed record StatusDef(string Key, string Label, string Plural, Color Color, string Icon);
+
+    private static readonly StatusDef[] Statuses =
+    {
+        new(WithdrawalStatuses.Solicitado, "Solicitado", "Solicitados", Color.Warning, Icons.Material.Filled.HourglassTop),
+        new(WithdrawalStatuses.EmProcessamento, "Em processamento", "Em processamento", Color.Info, Icons.Material.Filled.Autorenew),
+        new(WithdrawalStatuses.Concluido, "Concluído", "Concluídos", Color.Success, Icons.Material.Filled.CheckCircle),
+        new(WithdrawalStatuses.Falhou, "Falhou", "Falhos", Color.Error, Icons.Material.Filled.ErrorOutline),
+        new(WithdrawalStatuses.Cancelado, "Cancelado", "Cancelados", Color.Default, Icons.Material.Filled.Cancel),
+    };
+
+    private static StatusDef StatusInfo(string status) =>
+        Statuses.FirstOrDefault(s => s.Key == status)
+        ?? new(status, status, status, Color.Default, Icons.Material.Filled.HelpOutline);
+
+    private static bool IsPending(WithdrawalListItem w) =>
+        w.Status is WithdrawalStatuses.Solicitado or WithdrawalStatuses.EmProcessamento;
+
+    // Pedido pendente há mais de 3 dias ganha destaque — é dinheiro do prestador parado.
+    private static bool IsLate(WithdrawalListItem w) =>
+        IsPending(w) && w.SolicitadoEm is not null && (DateTime.Now - RelativeTime.ToLocal(w.SolicitadoEm.Value)).TotalDays > 3;
+
     private readonly WithdrawalListFilter _filter = new() { Limit = 20 };
     private List<WithdrawalListItem> _items = new();
-    private bool _loading, _hasMore, _processing;
+    private bool _loading, _hasMore, _loadedOnce;
     private string? _error;
+    private int _loadVersion;
+    private string? _processingId;
+    private string? _flashId;
     private readonly Stack<string?> _history = new();
     private string? _nextCursor;
     private int _pageIndex;
+
+    private List<WithdrawalListItem> PendingOnPage => _items.Where(IsPending).ToList();
 
     protected override Task OnInitializedAsync() => LoadAsync(reset: true);
 
     private async Task LoadAsync(bool reset)
     {
+        // Descarta respostas antigas que cheguem depois de uma carga mais nova.
+        var version = ++_loadVersion;
         _loading = true;
         _error = null;
         if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
         try
         {
             var result = await WithdrawalService.ListAsync(_filter);
+            if (version != _loadVersion) return;
             _items = result.Items.ToList();
             _hasMore = result.HasMore;
             _nextCursor = result.NextCursor;
+            _loadedOnce = true;
         }
-        catch (Exception ex) { _error = ex.Message; _items = new(); }
-        finally { _loading = false; }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
     }
 
-    private Task ReloadAsync() => LoadAsync(reset: true);
+    private Task OnStatusChangedAsync(string key)
+    {
+        _filter.Status = key == "todos" ? null : key;
+        return LoadAsync(reset: true);
+    }
+
+    private Task OnPageSizeChangedAsync(int value)
+    {
+        _filter.Limit = value;
+        return LoadAsync(reset: true);
+    }
 
     private async Task NextAsync()
     {
@@ -165,59 +286,40 @@
         await LoadAsync(reset: false);
     }
 
-    private async Task CompleteAsync(WithdrawalListItem item)
+    private async Task ProcessAsync(WithdrawalListItem item, bool success)
     {
-        var parameters = new DialogParameters
+        var parameters = new DialogParameters<ProcessWithdrawalDialog>
         {
-            ["Label"] = "Código de transferência (opcional)",
-            ["Required"] = false,
+            { x => x.Success, success },
+            { x => x.Valor, item.Valor },
+            { x => x.UsuarioId, item.UsuarioId },
+            { x => x.ContaBancariaId, item.ContaBancariaId },
         };
-        var dialog = await DialogService.ShowAsync<RenameDialog>("Confirmar saque concluído", parameters);
+        var dialog = await DialogService.ShowAsync<ProcessWithdrawalDialog>(
+            success ? "Concluir saque" : "Marcar saque como falho",
+            parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
         var result = await dialog.Result;
-        if (result is null || result.Canceled) return;
+        if (result is null || result.Canceled || result.Data is not string texto) return;
 
-        var codigo = result.Data as string;
-        await ProcessAsync(item, WithdrawalStatuses.Concluido, codigo, null, "Saque marcado como concluído.");
-    }
+        var status = success ? WithdrawalStatuses.Concluido : WithdrawalStatuses.Falhou;
+        string? codigo = success && texto.Length > 0 ? texto : null;
+        string? motivo = success ? null : texto;
 
-    private async Task FailAsync(WithdrawalListItem item)
-    {
-        var parameters = new DialogParameters
-        {
-            ["Label"] = "Motivo da falha",
-            ["Required"] = true,
-        };
-        var dialog = await DialogService.ShowAsync<RenameDialog>("Marcar saque como falho", parameters);
-        var result = await dialog.Result;
-        if (result is null || result.Canceled || result.Data is not string motivo) return;
-
-        await ProcessAsync(item, WithdrawalStatuses.Falhou, null, motivo, "Saque marcado como falho — valor estornado ao usuário.");
-    }
-
-    private async Task ProcessAsync(WithdrawalListItem item, string status, string? codigo, string? motivo, string successMessage)
-    {
-        _processing = true;
+        _processingId = item.Id;
         try
         {
-            await WithdrawalService.ProcessAsync(item.Id, status, codigo, motivo);
-            Snackbar.Add(successMessage, Severity.Success);
-            await LoadAsync(reset: false);
+            // A API devolve o saque atualizado: troca só a linha, sem recarregar a lista inteira.
+            var updated = await WithdrawalService.ProcessAsync(item.Id, status, codigo, motivo);
+            var index = _items.IndexOf(item);
+            if (index >= 0) _items[index] = updated;
+            _flashId = updated.Id;
+            Snackbar.Add(
+                success ? "Saque marcado como concluído." : "Saque marcado como falho — valor estornado ao usuário.",
+                success ? Severity.Success : Severity.Info);
         }
         catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
         catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
-        finally { _processing = false; }
+        finally { _processingId = null; }
     }
-
-    private static Color StatusColor(string s) => s switch
-    {
-        WithdrawalStatuses.Solicitado => Color.Warning,
-        WithdrawalStatuses.EmProcessamento => Color.Info,
-        WithdrawalStatuses.Concluido => Color.Success,
-        WithdrawalStatuses.Falhou => Color.Error,
-        WithdrawalStatuses.Cancelado => Color.Default,
-        _ => Color.Default,
-    };
-
-    private static string TruncateId(string? id) =>
-        string.IsNullOrEmpty(id) ? "—" : (id.Length > 8 ? id[..8] + "…" : id);
 }

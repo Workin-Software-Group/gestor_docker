@@ -1,0 +1,159 @@
+@namespace WorkinGestor.Web.Components
+
+@* Confirma o processamento de um saque: concluído (com código de transferência opcional)
+   ou falho (motivo obrigatório; o valor volta pro saldo do usuário). *@
+<MudDialog>
+    <DialogContent>
+        <div class="pw-amount" style="--pw-rgb: var(--mud-palette-@(Success ? "success" : "error")-rgb);">
+            <span class="pw-amount-icon">
+                <MudIcon Icon="@(Success ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.ErrorOutline)" />
+            </span>
+            <div>
+                <span class="pw-amount-label">Valor do saque</span>
+                <span class="pw-amount-value">@(Valor?.ToString("C", PtBr) ?? "—")</span>
+            </div>
+        </div>
+
+        <dl class="pw-refs">
+            <dt>Usuário</dt>
+            <dd><CopyableText Value="@UsuarioId" MaxLength="0" Label="ID do usuário" /></dd>
+            <dt>Conta bancária</dt>
+            <dd><CopyableText Value="@ContaBancariaId" MaxLength="0" Label="ID da conta" /></dd>
+        </dl>
+
+        @if (Success)
+        {
+            <MudTextField @bind-Value="_texto" Label="Código de transferência (opcional)"
+                          Placeholder="Ex.: ID do PIX ou comprovante"
+                          HelperText="Ajuda a rastrear o pagamento depois."
+                          Variant="Variant.Outlined" Immediate="true" MaxLength="120" AutoFocus="true" />
+        }
+        else
+        {
+            <span class="pw-label">Motivo mais comum</span>
+            <div class="pw-reasons">
+                @foreach (var r in CommonReasons)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Error"
+                             Variant="@(_texto == r ? Variant.Filled : Variant.Outlined)"
+                             OnClick="@(() => _texto = r)">
+                        @r
+                    </MudChip>
+                }
+            </div>
+            <MudTextField @bind-Value="_texto" Label="Motivo da falha" Required="true"
+                          RequiredError="Informe o motivo."
+                          HelperText="Fica registrado no saque."
+                          Variant="Variant.Outlined" Immediate="true" Lines="2" MaxLength="300" Counter="300" />
+        }
+
+        <div class="pw-summary @(Success ? "" : "pw-summary-warn")">
+            <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" />
+            <span>
+                @if (Success)
+                {
+                    <text>O saque será marcado como <strong>concluído</strong>. Confirme só depois que a transferência foi feita.</text>
+                }
+                else
+                {
+                    <text>O saque será marcado como <strong>falho</strong> e o valor volta para o saldo do usuário.</text>
+                }
+            </span>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="@(Success ? Color.Success : Color.Error)" Variant="Variant.Filled"
+                   StartIcon="@(Success ? Icons.Material.Filled.Check : Icons.Material.Filled.Close)"
+                   Disabled="@(!Success && string.IsNullOrWhiteSpace(_texto))" OnClick="Confirm">
+            @(Success ? "Marcar como concluído" : "Marcar como falho")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .pw-amount {
+        display: flex;
+        align-items: center;
+        gap: 0.85rem;
+        padding: 1rem;
+        margin-bottom: 1rem;
+        border-radius: 12px;
+        background: rgba(var(--pw-rgb), 0.07);
+    }
+    .pw-amount-icon {
+        width: 42px; height: 42px;
+        border-radius: 11px;
+        display: flex; align-items: center; justify-content: center;
+        background: rgba(var(--pw-rgb), 0.16);
+        color: rgb(var(--pw-rgb));
+    }
+    .pw-amount-label, .pw-label {
+        display: block;
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+    }
+    .pw-label { margin-bottom: 0.4rem; }
+    .pw-amount-value { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+    .pw-refs {
+        display: grid;
+        grid-template-columns: 120px 1fr;
+        gap: 0.4rem 1rem;
+        margin: 0 0 1.25rem;
+        font-size: 0.85rem;
+    }
+    .pw-refs dt { color: var(--mud-palette-text-secondary); }
+    .pw-refs dd { margin: 0; min-width: 0; word-break: break-all; }
+
+    .pw-reasons { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 0.75rem; }
+
+    .pw-summary {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        margin-top: 1rem;
+        padding: 0.7rem 0.85rem;
+        border-radius: 10px;
+        background: rgba(var(--mud-palette-primary-rgb), 0.06);
+        font-size: 0.85rem;
+    }
+    .pw-summary .mud-icon-root { color: var(--mud-palette-primary); margin-top: 1px; }
+    .pw-summary-warn { background: rgba(var(--mud-palette-warning-rgb), 0.1); }
+    .pw-summary-warn .mud-icon-root { color: var(--mud-palette-warning-darken); }
+</style>
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    private static readonly string[] CommonReasons =
+    {
+        "Dados bancários inválidos",
+        "Conta bancária encerrada",
+        "Titularidade da conta divergente",
+        "Transferência recusada pelo banco",
+    };
+
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>true = concluir o saque; false = marcar como falho.</summary>
+    [Parameter] public bool Success { get; set; }
+    [Parameter] public decimal? Valor { get; set; }
+    [Parameter] public string? UsuarioId { get; set; }
+    [Parameter] public string? ContaBancariaId { get; set; }
+
+    private string _texto = string.Empty;
+
+    private void Confirm()
+    {
+        var texto = string.IsNullOrWhiteSpace(_texto) ? null : _texto.Trim();
+        if (!Success && texto is null) return;
+        // Devolve o código (sucesso) ou o motivo (falha); string vazia = código não informado.
+        MudDialog.Close(DialogResult.Ok(texto ?? string.Empty));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}
