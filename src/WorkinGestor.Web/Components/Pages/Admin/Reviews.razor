@@ -1,0 +1,432 @@
+@page "/admin/avaliacoes"
+@inject IReviewAdminService ReviewService
+
+<PageTitle>Avaliações · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <AdminBreadcrumb Current="Avaliações" />
+        <PageHeader Title="Avaliações" Subtitle="O que clientes e prestadores dizem uns dos outros — acompanhe a qualidade e identifique problemas cedo." />
+
+        @* ---------- resumo do conjunto inteiro (não só da página) ---------- *@
+        <div class="rv-summary">
+            @if (_summary is null && _summaryError is null)
+            {
+                @for (var i = 0; i < 3; i++)
+                {
+                    <div class="rv-stat"><MudSkeleton Width="50%" /><MudSkeleton Width="70%" Height="36px" /></div>
+                }
+                <div class="rv-stat rv-dist"><MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="110px" Class="rounded-lg" /></div>
+            }
+            else if (_summary is null)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Style="grid-column: 1 / -1;">
+                    Não foi possível carregar o resumo (@_summaryError). A lista abaixo continua disponível.
+                </MudAlert>
+            }
+            else
+            {
+                <div class="rv-stat">
+                    <span class="rv-stat-label">Nota média</span>
+                    <span class="rv-stat-value">
+                        @(_summary.Media?.ToString("0.0", PtBr) ?? "—")
+                        <span class="rv-stat-max">/ 5</span>
+                    </span>
+                    <Stars Value="@((double)(_summary.Media ?? 0))" />
+                </div>
+                <div class="rv-stat">
+                    <span class="rv-stat-label">Total de avaliações</span>
+                    <span class="rv-stat-value">@_summary.Total.ToString("N0", PtBr)</span>
+                    <span class="rv-stat-hint">@_summary.Ultimos30Dias.ToString("N0", PtBr) nos últimos 30 dias</span>
+                </div>
+                <button type="button" class="rv-stat rv-stat-button @(_summary.Negativas > 0 ? "rv-stat-alert" : "") @(_filter.NotaMax == 2 ? "rv-stat-selected" : "")"
+                        @onclick="@(() => SetNotaFilterAsync(null, _filter.NotaMax == 2 ? null : 2))"
+                        title="@(_filter.NotaMax == 2 ? "Remover filtro" : "Ver só as negativas")">
+                    <span class="rv-stat-label">Negativas (1–2★)</span>
+                    <span class="rv-stat-value">@_summary.Negativas.ToString("N0", PtBr)</span>
+                    <span class="rv-stat-hint">
+                        @if (_summary.Total > 0)
+                        {
+                            @($"{_summary.Negativas * 100.0 / _summary.Total:0}% do total · ")
+                        }
+                        @(_filter.NotaMax == 2 ? "filtro ativo" : "clique para filtrar")
+                    </span>
+                </button>
+                <div class="rv-stat rv-dist">
+                    <span class="rv-stat-label">Distribuição · clique para filtrar</span>
+                    @for (var n = 5; n >= 1; n--)
+                    {
+                        var nota = n;
+                        var qtd = _summary.Distribuicao.GetValueOrDefault(nota.ToString());
+                        var pct = _summary.Total > 0 ? qtd * 100.0 / _summary.Total : 0;
+                        <button type="button" class="rv-dist-row @(_filter.Nota == nota ? "rv-dist-selected" : "")"
+                                @onclick="@(() => SetNotaFilterAsync(_filter.Nota == nota ? null : nota, null))"
+                                aria-label="@($"{nota} estrelas: {qtd} avaliações")">
+                            <span class="rv-dist-label">@nota ★</span>
+                            <span class="rv-dist-track">
+                                <span class="rv-dist-fill rv-dist-fill-@nota" style="width: @(pct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%;"></span>
+                            </span>
+                            <span class="rv-dist-count">@qtd</span>
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="list-panel">
+            <div class="list-toolbar">
+                <MudToggleGroup T="string" Value="@(_filter.Tipo ?? "todas")" ValueChanged="@OnTipoChangedAsync"
+                                Size="Size.Small" Color="Color.Primary" Outlined="true" CheckMark="false" Class="list-toggle">
+                    <MudToggleItem Value="@("todas")" Text="Todas" />
+                    <MudToggleItem Value="@ReviewTypes.ClienteAvaliaPrestador" Text="Clientes → prestadores" />
+                    <MudToggleItem Value="@ReviewTypes.PrestadorAvaliaCliente" Text="Prestadores → clientes" />
+                </MudToggleGroup>
+
+                @if (NotaFilterLabel is not null)
+                {
+                    <MudChip T="string" Color="Color.Primary" Size="Size.Small" OnClose="@(_ => SetNotaFilterAsync(null, null))">
+                        @NotaFilterLabel
+                    </MudChip>
+                }
+
+                <MudSpacer />
+                <MudTooltip Text="Recarregar">
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
+                                   Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                                   OnClick="@ReloadAllAsync" aria-label="Recarregar" />
+                </MudTooltip>
+            </div>
+
+            @if (_loading && _loadedOnce)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Size="Size.Small" />
+            }
+
+            @if (_error is not null)
+            {
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar avaliações: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@ReloadAllAsync">
+                        Tentar novamente
+                    </MudButton>
+                </div>
+            }
+            else if (_loading && !_loadedOnce)
+            {
+                <div class="list-skeleton">
+                    @for (var i = 0; i < 4; i++)
+                    {
+                        <div class="rv-skeleton">
+                            <MudSkeleton Width="110px" />
+                            <MudSkeleton Width="85%" />
+                            <MudSkeleton Width="45%" />
+                        </div>
+                    }
+                </div>
+            }
+            else if (_items.Count == 0)
+            {
+                @if (_filter.NotaMax == 2)
+                {
+                    <div class="rv-empty-good">
+                        <MudIcon Icon="@Icons.Material.Filled.SentimentSatisfiedAlt" Color="Color.Success" Size="Size.Large" />
+                        <strong>Nenhuma avaliação negativa</strong>
+                        <span>Nenhuma nota 1 ou 2 @(_filter.Tipo is null ? "na plataforma" : "neste sentido").</span>
+                    </div>
+                }
+                else
+                {
+                    <EmptyState Icon="@Icons.Material.Filled.StarBorder"
+                                Text="@(HasFilters ? "Nenhuma avaliação com esses filtros." : "Nenhuma avaliação registrada ainda.")" />
+                }
+            }
+            else
+            {
+                <ul class="rv-list wg-stagger">
+                    @foreach (var r in _items)
+                    {
+                        var negativa = r.Nota <= 2;
+                        <li class="rv-item @(negativa ? "rv-item-negative" : "")" @key="r.Id">
+                            <div class="rv-head">
+                                <Stars Value="@r.Nota" />
+                                <span class="rv-direction">
+                                    <MudIcon Icon="@(r.TipoAvaliacao == ReviewTypes.ClienteAvaliaPrestador ? Icons.Material.Filled.Person : Icons.Material.Filled.Engineering)" Style="font-size: 15px;" />
+                                    @(r.TipoAvaliacao == ReviewTypes.ClienteAvaliaPrestador ? "Cliente avaliou prestador" : "Prestador avaliou cliente")
+                                </span>
+                                <span class="rv-date"><RelativeTime Value="@r.CriadoEm" /></span>
+                            </div>
+
+                            @if (string.IsNullOrWhiteSpace(r.Comentario))
+                            {
+                                <p class="rv-comment rv-comment-empty">Sem comentário — só a nota.</p>
+                            }
+                            else
+                            {
+                                <blockquote class="rv-comment">@r.Comentario</blockquote>
+                            }
+
+                            <div class="rv-people">
+                                <Person Value="@r.Avaliador" />
+                                <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Style="font-size: 16px;" Class="rv-arrow" />
+                                <Person Value="@r.Avaliado" />
+                                <span class="rv-os">
+                                    <span class="rv-os-label">OS</span>
+                                    @if (!string.IsNullOrEmpty(r.CodigoOs))
+                                    {
+                                        <CopyableText Value="@r.CodigoOs" MaxLength="0" Label="Código da OS" />
+                                    }
+                                    else
+                                    {
+                                        <CopyableText Value="@r.OrdemServicoId" Label="ID da OS" />
+                                    }
+                                </span>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+
+            @if (_error is null && (_items.Count > 0 || _pageIndex > 0))
+            {
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit" PageSizeChanged="@OnPageSizeChangedAsync"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="avaliações"
+                               OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
+            }
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+<style>
+    .rv-summary {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(160px, 1fr)) minmax(260px, 1.6fr);
+        gap: 1rem;
+        margin-bottom: 1rem;
+    }
+    @@media (max-width: 1100px) { .rv-summary { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
+
+    .rv-stat {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        padding: 1rem 1.15rem;
+        background: var(--mud-palette-surface);
+        border: 1px solid var(--mud-palette-lines-default);
+        border-radius: 14px;
+        text-align: left;
+        font: inherit;
+        color: inherit;
+    }
+    .rv-stat-button { cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+    .rv-stat-button:hover { border-color: rgba(var(--mud-palette-primary-rgb), 0.5); }
+    .rv-stat-alert { border-color: rgba(var(--mud-palette-error-rgb), 0.45); }
+    .rv-stat-alert .rv-stat-value { color: var(--mud-palette-error); }
+    .rv-stat-selected { box-shadow: 0 0 0 2px var(--mud-palette-primary); }
+    .rv-stat-label {
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+    }
+    .rv-stat-value { font-size: 1.75rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; }
+    .rv-stat-max { font-size: 0.95rem; font-weight: 500; color: var(--mud-palette-text-secondary); }
+    .rv-stat-hint { font-size: 0.76rem; color: var(--mud-palette-text-secondary); }
+
+    .rv-dist { gap: 0.3rem; }
+    .rv-dist-row {
+        display: grid;
+        grid-template-columns: 34px 1fr 32px;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.1rem 0.3rem;
+        margin: 0 -0.3rem;
+        border: 0;
+        border-radius: 6px;
+        background: none;
+        color: inherit;
+        font: inherit;
+        font-size: 0.8rem;
+        cursor: pointer;
+    }
+    .rv-dist-row:hover { background: rgba(var(--mud-palette-primary-rgb), 0.06); }
+    .rv-dist-selected { background: rgba(var(--mud-palette-primary-rgb), 0.12); font-weight: 700; }
+    .rv-dist-label { color: var(--mud-palette-text-secondary); white-space: nowrap; }
+    .rv-dist-track { height: 8px; border-radius: 999px; background: var(--mud-palette-lines-default); overflow: hidden; }
+    .rv-dist-fill { display: block; height: 100%; border-radius: 999px; transition: width .4s ease; }
+    .rv-dist-fill-5, .rv-dist-fill-4 { background: var(--mud-palette-success); }
+    .rv-dist-fill-3 { background: var(--mud-palette-warning); }
+    .rv-dist-fill-2, .rv-dist-fill-1 { background: var(--mud-palette-error); }
+    .rv-dist-count { text-align: right; font-variant-numeric: tabular-nums; color: var(--mud-palette-text-secondary); }
+
+    .rv-skeleton { padding: 1rem 0; border-bottom: 1px solid var(--mud-palette-lines-default); }
+
+    .rv-list { list-style: none; margin: 0; padding: 0; }
+    .rv-item {
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+        padding: 1.1rem 1.25rem;
+        border-bottom: 1px solid var(--mud-palette-lines-default);
+    }
+    .rv-item:last-child { border-bottom: 0; }
+    .rv-item-negative { box-shadow: inset 3px 0 0 var(--mud-palette-error); background: rgba(var(--mud-palette-error-rgb), 0.03); }
+
+    .rv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+    .rv-direction { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.78rem; font-weight: 600; color: var(--mud-palette-text-secondary); }
+    .rv-date { margin-left: auto; font-size: 0.8rem; color: var(--mud-palette-text-secondary); }
+
+    .rv-comment {
+        margin: 0;
+        padding: 0.1rem 0 0.1rem 0.85rem;
+        border-left: 3px solid rgba(var(--mud-palette-primary-rgb), 0.35);
+        font-size: 0.92rem;
+        line-height: 1.55;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+    }
+    .rv-item-negative .rv-comment { border-left-color: rgba(var(--mud-palette-error-rgb), 0.5); }
+    .rv-comment-empty { border-left-color: var(--mud-palette-lines-default); color: var(--mud-palette-text-secondary); font-style: italic; font-size: 0.85rem; }
+
+    .rv-people { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 0.84rem; }
+    .rv-arrow { color: var(--mud-palette-text-secondary); }
+    .rv-os { margin-left: auto; display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.82rem; }
+    .rv-os-label {
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+    }
+
+    .rv-person { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 600; min-width: 0; }
+    .rv-person-avatar {
+        flex-shrink: 0;
+        width: 26px; height: 26px;
+        border-radius: 50%;
+        overflow: hidden;
+        display: flex; align-items: center; justify-content: center;
+        background: rgba(var(--mud-palette-primary-rgb), 0.14);
+        color: var(--mud-palette-primary);
+        font-size: 0.68rem;
+        font-weight: 800;
+    }
+    .rv-person-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+    .rv-stars { display: inline-flex; gap: 1px; color: #F5A623; }
+    .rv-stars .mud-icon-root { font-size: 18px; }
+    .rv-stars-empty { color: var(--mud-palette-lines-default); }
+
+    .rv-empty-good { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.3rem; padding: 3rem 1rem; }
+    .rv-empty-good span { font-size: 0.85rem; color: var(--mud-palette-text-secondary); }
+</style>
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    private readonly ReviewListFilter _filter = new() { Limit = 20 };
+    private List<ReviewListItem> _items = new();
+    private ReviewSummary? _summary;
+    private string? _summaryError;
+    private bool _loading, _hasMore, _loadedOnce;
+    private string? _error;
+    private int _loadVersion;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    private bool HasFilters => _filter.Tipo is not null || _filter.Nota is not null || _filter.NotaMax is not null;
+
+    private string? NotaFilterLabel =>
+        _filter.Nota is { } n ? $"Nota {n} ★"
+        : _filter.NotaMax == 2 ? "Negativas (1–2 ★)"
+        : null;
+
+    /// <summary>Link do Dashboard ("?filtro=negativas") já abre mostrando só as notas 1–2★.</summary>
+    [SupplyParameterFromQuery(Name = "filtro")] private string? FiltroQuery { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.Equals(FiltroQuery, "negativas", StringComparison.OrdinalIgnoreCase)) _filter.NotaMax = 2;
+        // Resumo e lista em paralelo: são independentes.
+        await Task.WhenAll(LoadSummaryAsync(), LoadAsync(reset: true));
+    }
+
+    private Task ReloadAllAsync() => Task.WhenAll(LoadSummaryAsync(), LoadAsync(reset: false));
+
+    private async Task LoadSummaryAsync()
+    {
+        _summaryError = null;
+        try { _summary = await ReviewService.GetSummaryAsync(_filter.Tipo); }
+        catch (Exception ex) { _summaryError = ex.Message; }
+    }
+
+    private async Task LoadAsync(bool reset)
+    {
+        // Descarta respostas antigas que cheguem depois de uma carga mais nova.
+        var version = ++_loadVersion;
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await ReviewService.ListAsync(_filter);
+            if (version != _loadVersion) return;
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+            _loadedOnce = true;
+        }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
+    }
+
+    // O resumo depende do sentido (tipo), então recarrega junto; o filtro de nota não o afeta.
+    private async Task OnTipoChangedAsync(string key)
+    {
+        _filter.Tipo = key == "todas" ? null : key;
+        await Task.WhenAll(LoadSummaryAsync(), LoadAsync(reset: true));
+    }
+
+    private Task SetNotaFilterAsync(int? nota, int? notaMax)
+    {
+        _filter.Nota = nota;
+        _filter.NotaMax = notaMax;
+        return LoadAsync(reset: true);
+    }
+
+    private Task OnPageSizeChangedAsync(int value)
+    {
+        _filter.Limit = value;
+        return LoadAsync(reset: true);
+    }
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+}

@@ -1,0 +1,675 @@
+@page "/admin/transactions"
+@inject ITransactionAdminService TxService
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<PageTitle>Transações · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <AdminBreadcrumb Current="Transações" />
+        <PageHeader Title="Transações" Subtitle="Conciliação financeira: pagamentos, escrow, repasses e reembolsos.">
+            <MudButton StartIcon="@(_exporting ? null : Icons.Material.Filled.Download)"
+                       Variant="Variant.Outlined" Color="Color.Primary"
+                       OnClick="@ExportCsvAsync" Disabled="@(_loading || _exporting)">
+                @if (_exporting)
+                {
+                    <MudProgressCircular Indeterminate="true" Size="Size.Small" Class="mr-2" Style="width:16px;height:16px;" />
+                    <text>Exportando…</text>
+                }
+                else
+                {
+                    <text>Exportar CSV</text>
+                }
+            </MudButton>
+        </PageHeader>
+
+        @if (_items.Count > 0)
+        {
+            <span class="tx-summary-caption">Resumo das transações exibidas abaixo (página atual)</span>
+            <div class="tx-summary">
+                <div class="tx-summary-item">
+                    <span class="tx-summary-label">Volume</span>
+                    <span class="tx-summary-value">@_items.Sum(t => t.ValorTotal ?? 0).ToString("C", PtBr)</span>
+                    <span class="tx-summary-hint">@_items.Count transações</span>
+                </div>
+                <div class="tx-summary-item">
+                    <span class="tx-summary-label">Retido em escrow</span>
+                    <span class="tx-summary-value">@SumByStatus("RETIDO").ToString("C", PtBr)</span>
+                    <span class="tx-summary-hint">@CountByStatus("RETIDO") aguardando liberação</span>
+                </div>
+                <div class="tx-summary-item">
+                    <span class="tx-summary-label">Liberado</span>
+                    <span class="tx-summary-value">@SumByStatus("LIBERADO").ToString("C", PtBr)</span>
+                    <span class="tx-summary-hint">@CountByStatus("LIBERADO") liberadas</span>
+                </div>
+                <div class="tx-summary-item @(CountByStatus("FALHOU") > 0 ? "tx-summary-alert" : "")">
+                    <span class="tx-summary-label">Falhas</span>
+                    <span class="tx-summary-value">@CountByStatus("FALHOU")</span>
+                    <span class="tx-summary-hint">@SumByStatus("FALHOU").ToString("C", PtBr) não processados</span>
+                </div>
+            </div>
+        }
+
+        <div class="list-panel">
+            <div class="list-toolbar">
+                <MudToggleGroup T="string" Value="@(_filter.Status ?? "todos")" ValueChanged="@OnStatusChangedAsync"
+                                Size="Size.Small" Color="Color.Primary" Outlined="true" CheckMark="false" Class="list-toggle">
+                    <MudToggleItem Value="@("todos")" Text="Todos" />
+                    @foreach (var s in Statuses)
+                    {
+                        <MudToggleItem Value="@s.Key" Text="@s.Label" />
+                    }
+                </MudToggleGroup>
+
+                <MudSelect T="string?" Value="@_filter.Tipo" ValueChanged="@OnTipoChangedAsync"
+                           Placeholder="Todos os tipos" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                           Class="list-select" Clearable="true" aria-label="Tipo de transação">
+                    @foreach (var t in Tipos)
+                    {
+                        <MudSelectItem T="string?" Value="@t.Key">
+                            <span class="tx-select-item">
+                                <MudIcon Icon="@t.Icon" Size="Size.Small" Style="@($"color: rgb(var({t.RgbVar}));")" />
+                                @t.Label
+                            </span>
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+
+                @if (_filter.Tipo is not null || _filter.Status is not null)
+                {
+                    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.FilterAltOff"
+                               OnClick="@ClearFiltersAsync" Class="list-clear">
+                        Limpar filtros
+                    </MudButton>
+                }
+
+                <MudSpacer />
+                <MudTooltip Text="Recarregar">
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
+                                   Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                                   OnClick="@(() => LoadAsync(reset: false))" aria-label="Recarregar" />
+                </MudTooltip>
+            </div>
+
+            @if (_error is not null)
+            {
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar transações: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               OnClick="@(() => LoadAsync(reset: false))">
+                        Tentar novamente
+                    </MudButton>
+                </div>
+            }
+            else if (_loading && !_loadedOnce)
+            {
+                <div class="list-skeleton">
+                    @for (var i = 0; i < 6; i++)
+                    {
+                        <div class="list-skeleton-row">
+                            <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="34px" Height="34px" Class="rounded-lg" />
+                            <MudSkeleton Width="120px" />
+                            <MudSkeleton Width="70px" />
+                            <MudSkeleton Width="90px" Style="margin-left:auto;" />
+                            <MudSkeleton Width="100px" Height="26px" />
+                            <MudSkeleton Width="90px" />
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Breakpoint="Breakpoint.Sm"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary" Context="row"
+                          Class="list-table" RowClass="list-row list-row-clickable"
+                          OnRowClick="@((TableRowClickEventArgs<TransactionListItem> e) => { if (e.Item is not null) OpenDetails(e.Item); })">
+                    <HeaderContent>
+                        <MudTh>Tipo</MudTh>
+                        <MudTh>Gateway</MudTh>
+                        <MudTh Style="text-align:right;">Valor</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh>OS</MudTh>
+                        <MudTh>Data</MudTh>
+                        <MudTh Style="width: 48px;"><span class="sr-only">Detalhes</span></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        @{ var tipo = TipoInfo(row.Tipo); var st = StatusInfo(row.Status); }
+                        <MudTd DataLabel="Tipo">
+                            <div class="tx-type">
+                                <span class="tx-type-icon" style="@($"--tx-rgb: var({tipo.RgbVar});")">
+                                    <MudIcon Icon="@tipo.Icon" Size="Size.Small" />
+                                </span>
+                                <span>@tipo.Label</span>
+                            </div>
+                        </MudTd>
+                        <MudTd DataLabel="Gateway">
+                            @if (string.IsNullOrWhiteSpace(row.Gateway))
+                            {
+                                <span class="tx-muted">—</span>
+                            }
+                            else
+                            {
+                                <span class="tx-gateway">@row.Gateway</span>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Valor" Style="text-align:right;">
+                            <span class="tx-value @(row.Status == "FALHOU" ? "tx-value-failed" : "")">
+                                @(row.ValorTotal?.ToString("C", PtBr) ?? "—")
+                            </span>
+                        </MudTd>
+                        <MudTd DataLabel="Status">
+                            <MudTooltip Text="@st.Description">
+                                <MudChip T="string" Size="Size.Small" Color="@st.Color" Icon="@st.Icon" Class="my-0">@st.Label</MudChip>
+                            </MudTooltip>
+                        </MudTd>
+                        <MudTd DataLabel="OS">
+                            @if (!string.IsNullOrEmpty(row.CodigoOs))
+                            {
+                                <CopyableText Value="@row.CodigoOs" MaxLength="0" Label="Código da OS" />
+                            }
+                            else
+                            {
+                                <span class="tx-muted">—</span>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Data"><RelativeTime Value="@row.CriadoEm" /></MudTd>
+                        <MudTd DataLabel="Detalhes" Style="text-align:right;">
+                            <MudTooltip Text="Ver detalhes">
+                                <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small"
+                                               OnClick="@(() => OpenDetails(row))" aria-label="Ver detalhes da transação" />
+                            </MudTooltip>
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <EmptyState Icon="@Icons.Material.Filled.Payments"
+                                    Text="@(_filter.Tipo is null && _filter.Status is null ? "Nenhuma transação registrada ainda." : "Nenhuma transação com esses filtros.")" />
+                    </NoRecordsContent>
+                </MudTable>
+
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit" PageSizeChanged="@OnPageSizeChangedAsync"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="transações"
+                               OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
+            }
+        </div>
+
+        @* ---------- painel lateral de detalhe ---------- *@
+        <MudDrawer @bind-Open="_detailsOpen" Anchor="Anchor.End" Variant="DrawerVariant.Temporary"
+                   Width="440px" Elevation="8" Overlay="true" Class="tx-drawer">
+            @if (_selected is not null)
+            {
+                var tipo = TipoInfo(_selected.Tipo);
+                var st = StatusInfo(_selected.Status);
+                <div class="tx-drawer-head">
+                    <div class="tx-type">
+                        <span class="tx-type-icon" style="@($"--tx-rgb: var({tipo.RgbVar});")">
+                            <MudIcon Icon="@tipo.Icon" Size="Size.Small" />
+                        </span>
+                        <div>
+                            <span class="tx-drawer-eyebrow">Transação · @tipo.Label</span>
+                            <div class="tx-drawer-value @(_selected.Status == "FALHOU" ? "tx-value-failed" : "")">
+                                @(_selected.ValorTotal?.ToString("C", PtBr) ?? "—")
+                            </div>
+                        </div>
+                    </div>
+                    <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
+                                   OnClick="@(() => _detailsOpen = false)" aria-label="Fechar detalhes" />
+                </div>
+
+                <div class="tx-drawer-body">
+                    <div class="tx-drawer-status">
+                        <MudChip T="string" Size="Size.Small" Color="@st.Color" Icon="@st.Icon" Class="my-0">@st.Label</MudChip>
+                        <span>@st.Description</span>
+                    </div>
+
+                    @* divisão do valor entre plataforma e prestador *@
+                    @if (_selected.ValorPlataforma is not null || _selected.ValorPrestador is not null)
+                    {
+                        var plat = _selected.ValorPlataforma ?? 0;
+                        var prest = _selected.ValorPrestador ?? 0;
+                        var baseDivisao = plat + prest;
+                        var pctPlat = baseDivisao > 0 ? plat * 100 / baseDivisao : 0;
+                        var diferenca = (_selected.ValorTotal ?? baseDivisao) - baseDivisao;
+                        <section class="tx-split">
+                            <span class="tx-section-title">Divisão do valor</span>
+                            <div class="tx-split-bar" aria-hidden="true">
+                                <span class="tx-split-plat" style="width: @(pctPlat.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;"></span>
+                            </div>
+                            <div class="tx-split-rows">
+                                <div>
+                                    <i class="tx-dot tx-dot-plat"></i>
+                                    <span>Plataforma <small>(@pctPlat.ToString("0.#", PtBr)%)</small></span>
+                                    <strong>@plat.ToString("C", PtBr)</strong>
+                                </div>
+                                <div>
+                                    <i class="tx-dot tx-dot-prest"></i>
+                                    <span>Prestador <small>(@((100 - pctPlat).ToString("0.#", PtBr))%)</small></span>
+                                    <strong>@prest.ToString("C", PtBr)</strong>
+                                </div>
+                                <div class="tx-split-total">
+                                    <span>Total cobrado</span>
+                                    <strong>@((_selected.ValorTotal ?? baseDivisao).ToString("C", PtBr))</strong>
+                                </div>
+                            </div>
+                            @if (diferenca != 0)
+                            {
+                                <div class="tx-split-warn">
+                                    <MudIcon Icon="@Icons.Material.Filled.Info" Style="font-size: 16px;" />
+                                    <span>
+                                        Plataforma + prestador somam @baseDivisao.ToString("C", PtBr):
+                                        diferença de <strong>@Math.Abs(diferenca).ToString("C", PtBr)</strong>
+                                        @(Math.Abs(diferenca) <= 0.02m ? "(arredondamento)" : "em relação ao total")
+                                    </span>
+                                </div>
+                            }
+                        </section>
+                    }
+
+                    @* OS de origem *@
+                    @if (!string.IsNullOrEmpty(_selected.OrdemServicoId))
+                    {
+                        <section>
+                            <span class="tx-section-title">Ordem de serviço</span>
+                            <div class="tx-os">
+                                <CopyableText Value="@(_selected.CodigoOs ?? _selected.OrdemServicoId)" MaxLength="0" Label="Código da OS" />
+                                @if (!string.IsNullOrEmpty(_selected.OsStatus))
+                                {
+                                    <OrderStatusChip Status="@_selected.OsStatus" />
+                                }
+                                @if (!string.IsNullOrEmpty(_selected.CodigoOs))
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                               EndIcon="@Icons.Material.Filled.ArrowForward" Class="ml-auto"
+                                               Href="@($"/admin/orders?codigo={Uri.EscapeDataString(_selected.CodigoOs)}")">
+                                        Ver em Ordens
+                                    </MudButton>
+                                }
+                            </div>
+
+                            @{ var outras = SameOsOthers(_selected); }
+                            @if (outras.Count > 0)
+                            {
+                                <div class="tx-related">
+                                    <span class="tx-related-title">
+                                        Outras @outras.Count transação(ões) desta OS na página
+                                    </span>
+                                    @foreach (var o in outras)
+                                    {
+                                        var ost = StatusInfo(o.Status);
+                                        <button type="button" class="tx-related-item" @onclick="@(() => OpenDetails(o))">
+                                            <span>@TipoInfo(o.Tipo).Label</span>
+                                            <MudChip T="string" Size="Size.Small" Color="@ost.Color" Class="my-0">@ost.Label</MudChip>
+                                            <span class="tx-related-value">@(o.ValorTotal?.ToString("C", PtBr) ?? "—")</span>
+                                            <span class="tx-muted"><RelativeTime Value="@o.CriadoEm" /></span>
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </section>
+                    }
+
+                    <dl class="tx-fields">
+                        <dt>Gateway</dt>
+                        <dd>@(string.IsNullOrWhiteSpace(_selected.Gateway) ? "—" : _selected.Gateway)</dd>
+
+                        <dt>ID no gateway</dt>
+                        <dd><CopyableText Value="@_selected.GatewayTransactionId" MaxLength="0" Label="ID no gateway" /></dd>
+
+                        <dt>Criada em</dt>
+                        <dd>
+                            @(_selected.CriadoEm?.ToString("dd/MM/yyyy 'às' HH:mm") ?? "—")
+                            @if (_selected.CriadoEm is not null)
+                            {
+                                <span class="tx-muted">(@RelativeTime.Format(_selected.CriadoEm.Value))</span>
+                            }
+                        </dd>
+
+                        <dt>ID interno</dt>
+                        <dd><CopyableText Value="@_selected.Id" MaxLength="0" Label="ID da transação" /></dd>
+                    </dl>
+                </div>
+            }
+        </MudDrawer>
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+<style>
+    .tx-summary {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 1rem;
+        margin-bottom: 1rem;
+    }
+    .tx-summary-caption { display: block; margin-bottom: 0.5rem; font-size: 0.78rem; color: var(--mud-palette-text-secondary); }
+    .tx-summary-item {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+        padding: 1rem 1.15rem;
+        background: var(--mud-palette-surface);
+        border: 1px solid var(--mud-palette-lines-default);
+        border-radius: 14px;
+    }
+    .tx-summary-alert { border-color: rgba(var(--mud-palette-error-rgb), 0.45); }
+    .tx-summary-alert .tx-summary-value { color: var(--mud-palette-error); }
+    .tx-summary-label {
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+    }
+    .tx-summary-value { font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .tx-summary-hint { font-size: 0.76rem; color: var(--mud-palette-text-secondary); }
+
+    .tx-select-item { display: inline-flex; align-items: center; gap: 0.5rem; }
+
+    .tx-type { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; }
+    .tx-type-icon {
+        flex-shrink: 0;
+        width: 32px; height: 32px;
+        border-radius: 9px;
+        display: flex; align-items: center; justify-content: center;
+        background: rgba(var(--tx-rgb), 0.14);
+        color: rgb(var(--tx-rgb));
+    }
+    .tx-gateway {
+        display: inline-block;
+        padding: 1px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--mud-palette-lines-default);
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--mud-palette-text-secondary);
+    }
+    .tx-muted { color: var(--mud-palette-text-secondary); }
+    .tx-value { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .tx-value-failed { text-decoration: line-through; color: var(--mud-palette-text-secondary); }
+
+    /* ---------- painel de detalhe ---------- */
+    .tx-drawer { max-width: 100vw; }
+    .tx-drawer-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 1.25rem 1.5rem 1rem;
+        border-bottom: 1px solid var(--mud-palette-lines-default);
+    }
+    .tx-drawer-eyebrow {
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--mud-palette-primary);
+    }
+    .tx-drawer-value { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .tx-drawer-body { padding: 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 1.4rem; }
+    .tx-drawer-status { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4rem; }
+    .tx-drawer-status span { font-size: 0.85rem; color: var(--mud-palette-text-secondary); }
+
+    .tx-section-title {
+        display: block;
+        margin-bottom: 0.55rem;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+    }
+
+    .tx-split-bar {
+        height: 12px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgb(var(--mud-palette-success-rgb));
+    }
+    .tx-split-plat { display: block; height: 100%; background: rgb(var(--mud-palette-primary-rgb)); }
+    .tx-split-rows { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.75rem; font-size: 0.88rem; }
+    .tx-split-rows > div { display: flex; align-items: center; gap: 0.5rem; }
+    .tx-split-rows strong { margin-left: auto; font-variant-numeric: tabular-nums; }
+    .tx-split-rows small { color: var(--mud-palette-text-secondary); }
+    .tx-split-total { padding-top: 0.4rem; margin-top: 0.15rem; border-top: 1px dashed var(--mud-palette-lines-default); }
+    .tx-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+    .tx-dot-plat { background: rgb(var(--mud-palette-primary-rgb)); }
+    .tx-dot-prest { background: rgb(var(--mud-palette-success-rgb)); }
+    .tx-split-warn {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.4rem;
+        margin-top: 0.75rem;
+        padding: 0.55rem 0.7rem;
+        border-radius: 8px;
+        background: rgba(var(--mud-palette-warning-rgb), 0.12);
+        font-size: 0.8rem;
+    }
+    .tx-split-warn .mud-icon-root { color: var(--mud-palette-warning-darken); margin-top: 1px; }
+
+    .tx-os { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-weight: 600; }
+    .tx-related { margin-top: 0.85rem; display: flex; flex-direction: column; gap: 0.3rem; }
+    .tx-related-title { font-size: 0.78rem; color: var(--mud-palette-text-secondary); }
+    .tx-related-item {
+        display: grid;
+        grid-template-columns: 1fr auto auto;
+        align-items: center;
+        gap: 0.25rem 0.6rem;
+        padding: 0.5rem 0.65rem;
+        border-radius: 8px;
+        border: 1px solid var(--mud-palette-lines-default);
+        background: none;
+        color: inherit;
+        font: inherit;
+        font-size: 0.82rem;
+        text-align: left;
+        cursor: pointer;
+    }
+    .tx-related-item:hover { border-color: rgba(var(--mud-palette-primary-rgb), 0.5); }
+    .tx-related-item > .tx-muted { grid-column: 1 / -1; font-size: 0.75rem; }
+    .tx-related-value { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    .tx-fields {
+        display: grid;
+        grid-template-columns: 110px 1fr;
+        gap: 0.7rem 1rem;
+        margin: 0;
+        padding-top: 1.25rem;
+        border-top: 1px solid var(--mud-palette-lines-default);
+    }
+    .tx-fields dt {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+        padding-top: 0.15rem;
+    }
+    .tx-fields dd { margin: 0; font-size: 0.88rem; min-width: 0; word-break: break-all; }
+</style>
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    private sealed record TipoDef(string Key, string Label, string Icon, string RgbVar);
+
+    // Valores aceitos pelo backend (CheckConstraint em Transacao.tipo).
+    private static readonly TipoDef[] Tipos =
+    {
+        new("PAGAMENTO", "Pagamento", Icons.Material.Filled.CreditCard, "--mud-palette-primary-rgb"),
+        new("REEMBOLSO", "Reembolso", Icons.Material.Filled.Undo, "--mud-palette-info-rgb"),
+        new("SAQUE", "Saque", Icons.Material.Filled.AccountBalance, "--mud-palette-secondary-rgb"),
+        new("TAXA_PLATAFORMA", "Taxa da plataforma", Icons.Material.Filled.Percent, "--mud-palette-tertiary-rgb"),
+        new("CASHBACK", "Cashback", Icons.Material.Filled.Redeem, "--mud-palette-success-rgb"),
+        new("ESTORNO", "Estorno", Icons.Material.Filled.CurrencyExchange, "--mud-palette-warning-rgb"),
+    };
+
+    private static TipoDef TipoInfo(string tipo) =>
+        Tipos.FirstOrDefault(t => t.Key == tipo)
+        ?? new(tipo, tipo, Icons.Material.Filled.SwapHoriz, "--mud-palette-primary-rgb");
+
+    private sealed record StatusDef(string Key, string Label, string Description, Color Color, string Icon);
+
+    // Valores aceitos pelo backend (CheckConstraint em Transacao.status).
+    private static readonly StatusDef[] Statuses =
+    {
+        new("PENDENTE", "Pendente", "Aguardando confirmação do pagamento.", Color.Default, Icons.Material.Filled.HourglassEmpty),
+        new("RETIDO", "Retido", "Valor em escrow: fica retido até a OS ser finalizada.", Color.Warning, Icons.Material.Filled.Lock),
+        new("LIBERADO", "Liberado", "Valor liberado para o destinatário.", Color.Success, Icons.Material.Filled.LockOpen),
+        new("REEMBOLSADO", "Reembolsado", "Valor devolvido ao cliente.", Color.Info, Icons.Material.Filled.Undo),
+        new("FALHOU", "Falhou", "A transação não foi concluída.", Color.Error, Icons.Material.Filled.ErrorOutline),
+    };
+
+    private static StatusDef StatusInfo(string status) =>
+        Statuses.FirstOrDefault(s => s.Key == status)
+        ?? new(status, status, "Status não reconhecido.", Color.Default, Icons.Material.Filled.HelpOutline);
+
+    private readonly TransactionListFilter _filter = new() { Limit = 20 };
+    private List<TransactionListItem> _items = new();
+    private bool _loading, _hasMore, _exporting, _loadedOnce;
+    private string? _error;
+    private int _loadVersion;
+
+    private const int ExportRowCap = 2000;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    private TransactionListItem? _selected;
+    private bool _detailsOpen;
+
+    private void OpenDetails(TransactionListItem item)
+    {
+        _selected = item;
+        _detailsOpen = true;
+    }
+
+    // Várias tentativas de pagamento pra mesma OS (ex.: intents do Stripe recriados) ficam
+    // visíveis juntas. Só olha a página carregada — a API não filtra por OS.
+    private List<TransactionListItem> SameOsOthers(TransactionListItem t) =>
+        string.IsNullOrEmpty(t.OrdemServicoId)
+            ? new()
+            : _items.Where(o => o.OrdemServicoId == t.OrdemServicoId && o.Id != t.Id).ToList();
+
+    private decimal SumByStatus(string status) => _items.Where(t => t.Status == status).Sum(t => t.ValorTotal ?? 0);
+    private int CountByStatus(string status) => _items.Count(t => t.Status == status);
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: true);
+
+    private async Task LoadAsync(bool reset)
+    {
+        // Descarta respostas antigas que cheguem depois de uma carga mais nova.
+        var version = ++_loadVersion;
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await TxService.ListAsync(_filter);
+            if (version != _loadVersion) return;
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+            _loadedOnce = true;
+        }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
+    }
+
+    private Task OnStatusChangedAsync(string key)
+    {
+        _filter.Status = key == "todos" ? null : key;
+        return LoadAsync(reset: true);
+    }
+
+    private Task OnTipoChangedAsync(string? tipo)
+    {
+        _filter.Tipo = tipo;
+        return LoadAsync(reset: true);
+    }
+
+    private Task OnPageSizeChangedAsync(int value)
+    {
+        _filter.Limit = value;
+        return LoadAsync(reset: true);
+    }
+
+    private Task ClearFiltersAsync()
+    {
+        _filter.Tipo = null;
+        _filter.Status = null;
+        return LoadAsync(reset: true);
+    }
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task ExportCsvAsync()
+    {
+        _exporting = true;
+        try
+        {
+            var exportFilter = new TransactionListFilter
+            {
+                Tipo = _filter.Tipo,
+                Status = _filter.Status,
+                Limit = 100,
+            };
+
+            var all = new List<TransactionListItem>();
+            while (all.Count < ExportRowCap)
+            {
+                var page = await TxService.ListAsync(exportFilter);
+                all.AddRange(page.Items);
+                if (!page.HasMore || page.NextCursor is null) break;
+                exportFilter.Cursor = page.NextCursor;
+            }
+
+            var csv = CsvExport.Build(
+                new[] { "ID", "Tipo", "Gateway", "Valor", "Status", "Criado em" },
+                all.Select(t => (IReadOnlyList<string>)new[]
+                {
+                    t.Id, t.Tipo, t.Gateway ?? "",
+                    t.ValorTotal?.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) ?? "",
+                    t.Status,
+                    t.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "",
+                }));
+
+            await CsvExport.DownloadAsync(JS, $"transacoes_{DateTime.Now:yyyyMMdd_HHmm}.csv", csv);
+
+            if (all.Count >= ExportRowCap)
+                Snackbar.Add($"Exportação limitada aos primeiros {ExportRowCap} resultados.", Severity.Warning);
+            else
+                Snackbar.Add($"{all.Count} transação(ões) exportada(s).", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro ao exportar: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha ao exportar: {ex.Message}", Severity.Error); }
+        finally { _exporting = false; }
+    }
+}

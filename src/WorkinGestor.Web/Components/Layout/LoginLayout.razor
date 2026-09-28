@@ -1,0 +1,32 @@
+@inherits LayoutComponentBase
+@inject IJSRuntime JS
+
+@* Mesmo tema (claro/escuro) escolhido dentro do sistema — antes o login era sempre claro,
+   e quem usava modo escuro levava um "flash" branco ao sair e entrar de novo. *@
+<MudThemeProvider Theme="@WorkinTheme.Theme" IsDarkMode="@_isDarkMode" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    @* Sem AppBar neste layout: zera o padding-top que o MudMainContent reserva pra ela
+       (antes sobrava uma faixa vazia no topo e a página rolava sem motivo). *@
+    <MudMainContent Style="padding-top: 0;">
+        @Body
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _isDarkMode;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            _isDarkMode = await JS.InvokeAsync<string>("workinTheme.get") == "dark";
+            if (_isDarkMode) StateHasChanged();
+        }
+        catch (JSException) { /* sem preferência legível: fica no tema claro */ }
+    }
+}

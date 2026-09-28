@@ -1,0 +1,37 @@
+@namespace WorkinGestor.Web.Components
+
+@* Data em formato relativo ("há 3 h", "ontem") com a data/hora exata no tooltip.
+   Datas mais antigas que uma semana já aparecem absolutas: "há 47 dias" é pior de ler. *@
+@if (Value is null)
+{
+    <span style="color: var(--mud-palette-text-secondary);">—</span>
+}
+else
+{
+    <MudTooltip Text="@ToLocal(Value.Value).ToString("dd/MM/yyyy 'às' HH:mm")">
+        <span style="white-space: nowrap;">@Format(Value.Value)</span>
+    </MudTooltip>
+}
+
+@code {
+    [Parameter, EditorRequired] public DateTime? Value { get; set; }
+
+    // Datas vindas da API já chegam em horário local (UtcDateTimeJsonConverter no WorkinApiClient).
+    // Aqui só garantimos que um DateTime marcado como UTC, de outra origem, também seja convertido.
+    public static DateTime ToLocal(DateTime value) =>
+        value.Kind == DateTimeKind.Utc ? value.ToLocalTime() : value;
+
+    public static string Format(DateTime value)
+    {
+        var local = ToLocal(value);
+        var diff = DateTime.Now - local;
+
+        if (diff.TotalSeconds < 0) return local.ToString("dd/MM/yyyy HH:mm");
+        if (diff.TotalMinutes < 1) return "agora mesmo";
+        if (diff.TotalMinutes < 60) return $"há {(int)diff.TotalMinutes} min";
+        if (diff.TotalHours < 24 && local.Date == DateTime.Today) return $"há {(int)diff.TotalHours} h";
+        if (local.Date == DateTime.Today.AddDays(-1)) return $"ontem, {local:HH:mm}";
+        if (diff.TotalDays < 7) return $"há {(int)Math.Ceiling(diff.TotalDays)} dias";
+        return local.ToString("dd/MM/yyyy");
+    }
+}

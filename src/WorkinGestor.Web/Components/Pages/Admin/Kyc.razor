@@ -1,0 +1,340 @@
+@page "/admin/kyc"
+@inject IKycService KycService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Verificações (KYC) · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <AdminBreadcrumb Current="Verificações (KYC)" />
+        <PageHeader Title="Verificações de Identidade (KYC)" Subtitle="Aprove ou recuse documentos enviados pelos prestadores para validação.">
+            <MudTooltip Text="Recarregar fila">
+                <MudIconButton Icon="@Icons.Material.Filled.Refresh" Variant="Variant.Outlined" Size="Size.Small"
+                               Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                               OnClick="@(() => LoadAsync(reset: false))" aria-label="Recarregar fila" />
+            </MudTooltip>
+        </PageHeader>
+
+        @if (_error is not null)
+        {
+            <div class="list-panel">
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar a fila: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               OnClick="@(() => LoadAsync(reset: false))">
+                        Tentar novamente
+                    </MudButton>
+                </div>
+            </div>
+        }
+        else if (_loading && !_loadedOnce)
+        {
+            <div class="kyc-grid">
+                @for (var i = 0; i < 3; i++)
+                {
+                    <div class="kyc-card">
+                        <div class="kyc-card-head">
+                            <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="42px" Height="42px" Class="rounded-lg" />
+                            <div style="flex:1;"><MudSkeleton Width="60%" /><MudSkeleton Width="40%" /></div>
+                        </div>
+                        <MudSkeleton Width="70%" />
+                        <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="36px" Class="rounded-lg" />
+                    </div>
+                }
+            </div>
+        }
+        else if (_items.Count == 0 && _pageIndex == 0)
+        {
+            <div class="wg-card kyc-allclear">
+                <span class="kyc-allclear-icon"><MudIcon Icon="@Icons.Material.Filled.TaskAlt" Size="Size.Large" /></span>
+                <h2 class="wg-card-title">Fila zerada</h2>
+                <p class="wg-card-caption">Nenhuma verificação pendente. Quando um prestador enviar documentos, eles aparecem aqui.</p>
+            </div>
+        }
+        else
+        {
+            <div class="kyc-queue-info">
+                <MudIcon Icon="@Icons.Material.Filled.FormatListNumbered" Size="Size.Small" />
+                <span>
+                    <strong>@_items.Count@(_hasMore ? "+" : "")</strong> aguardando análise ·
+                    ordem de chegada, mais antigas primeiro
+                </span>
+            </div>
+
+            <div class="kyc-grid wg-stagger">
+                @for (var i = 0; i < _items.Count; i++)
+                {
+                    var item = _items[i];
+                    var posicao = _pageIndex * _filter.Limit + i + 1;
+                    var late = IsLate(item);
+                    <div class="kyc-card @(late ? "kyc-card-late" : "")" @key="item.Id">
+                        <div class="kyc-card-head">
+                            <span class="kyc-position" title="Posição na fila">#@posicao</span>
+                            <div class="kyc-head-text">
+                                <span class="kyc-label">Usuário</span>
+                                <CopyableText Value="@item.UsuarioId" MaxLength="18" Label="ID do usuário" />
+                            </div>
+                            @if (_busyId == item.Id)
+                            {
+                                <MudProgressCircular Indeterminate="true" Size="Size.Small" Color="Color.Primary" />
+                            }
+                        </div>
+
+                        <div class="kyc-wait @(late ? "kyc-wait-late" : "")">
+                            <MudIcon Icon="@Icons.Material.Filled.Schedule" Style="font-size: 16px;" />
+                            <span>Aguardando desde <RelativeTime Value="@item.CriadoEm" /></span>
+                            @if (late)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="my-0 ml-auto">+3 dias</MudChip>
+                            }
+                        </div>
+
+                        <div class="kyc-files">
+                            <span class="kyc-file @(string.IsNullOrEmpty(item.DocumentoUrl) ? "kyc-file-missing" : "")">
+                                <MudIcon Icon="@(string.IsNullOrEmpty(item.DocumentoUrl) ? Icons.Material.Filled.RemoveCircleOutline : Icons.Material.Filled.Description)" Style="font-size: 16px;" />
+                                Documento
+                            </span>
+                            <span class="kyc-file @(string.IsNullOrEmpty(item.SelfieUrl) ? "kyc-file-missing" : "")">
+                                <MudIcon Icon="@(string.IsNullOrEmpty(item.SelfieUrl) ? Icons.Material.Filled.RemoveCircleOutline : Icons.Material.Filled.AccountBox)" Style="font-size: 16px;" />
+                                Selfie
+                            </span>
+                        </div>
+
+                        <div class="kyc-actions">
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                                       StartIcon="@Icons.Material.Filled.ImageSearch"
+                                       Href="@($"/admin/kyc/{item.Id}")" Disabled="@(_busyId == item.Id)">
+                                Revisar documentos
+                            </MudButton>
+                            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true"
+                                     AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight"
+                                     Disabled="@(_busyId is not null)" aria-label="Ações rápidas">
+                                <MudMenuItem Icon="@Icons.Material.Filled.Check" IconColor="Color.Success"
+                                             OnClick="@(() => ApproveAsync(item))">
+                                    Aprovar sem abrir
+                                </MudMenuItem>
+                                <MudMenuItem Icon="@Icons.Material.Filled.Close" IconColor="Color.Error"
+                                             OnClick="@(() => RejectAsync(item))">
+                                    Recusar sem abrir
+                                </MudMenuItem>
+                            </MudMenu>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="list-panel mt-4">
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit" PageSizeChanged="@OnPageSizeChangedAsync"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="verificações"
+                               OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+<style>
+    .kyc-queue-info {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        margin-bottom: 0.9rem;
+        font-size: 0.85rem;
+        color: var(--mud-palette-text-secondary);
+    }
+    .kyc-queue-info strong { color: var(--mud-palette-text-primary); }
+
+    .kyc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.1rem; }
+    .kyc-card {
+        background: var(--mud-palette-surface);
+        border: 1px solid var(--mud-palette-lines-default);
+        border-radius: 14px;
+        box-shadow: 0 1px 2px rgba(20,10,30,0.05);
+        padding: 1.15rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+        transition: border-color .15s ease, box-shadow .15s ease;
+    }
+    .kyc-card:hover { border-color: rgba(var(--mud-palette-primary-rgb), 0.4); box-shadow: 0 6px 20px -8px rgba(20,10,30,0.18); }
+    .kyc-card-late { border-color: rgba(var(--mud-palette-warning-rgb), 0.55); }
+
+    .kyc-card-head { display: flex; align-items: center; gap: 0.85rem; }
+    .kyc-position {
+        flex-shrink: 0;
+        width: 42px; height: 42px;
+        border-radius: 11px;
+        display: flex; align-items: center; justify-content: center;
+        background: rgba(var(--mud-palette-primary-rgb), 0.12);
+        color: var(--mud-palette-primary);
+        font-weight: 800;
+        font-size: 0.9rem;
+        font-variant-numeric: tabular-nums;
+    }
+    .kyc-head-text { display: flex; flex-direction: column; gap: 0.1rem; flex: 1; min-width: 0; }
+    .kyc-label {
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+    }
+
+    .kyc-wait { display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; color: var(--mud-palette-text-secondary); }
+    .kyc-wait-late { color: var(--mud-palette-warning-darken); font-weight: 600; }
+
+    .kyc-files { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .kyc-file {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 2px 10px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        background: rgba(var(--mud-palette-success-rgb), 0.12);
+        color: var(--mud-palette-success-darken);
+    }
+    .kyc-file-missing {
+        background: rgba(var(--mud-palette-error-rgb), 0.1);
+        color: var(--mud-palette-error);
+        text-decoration: line-through;
+    }
+
+    .kyc-actions { display: flex; align-items: center; gap: 0.35rem; margin-top: auto; }
+
+    .kyc-allclear {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 0.4rem;
+        padding: 3rem 1.5rem;
+    }
+    .kyc-allclear p { margin: 0; max-width: 46ch; }
+    .kyc-allclear-icon {
+        width: 64px; height: 64px;
+        border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        margin-bottom: 0.5rem;
+        background: rgba(var(--mud-palette-success-rgb), 0.14);
+        color: var(--mud-palette-success-darken);
+    }
+</style>
+
+@code {
+    private readonly KycListFilter _filter = new() { Limit = 20 };
+    private List<KycListItem> _items = new();
+    private bool _loading, _hasMore, _loadedOnce;
+    private string? _error;
+    private string? _busyId;
+    private int _loadVersion;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    // Verificação parada há mais de 3 dias ganha destaque — mesmo critério de Disputas e Saques.
+    private static bool IsLate(KycListItem k) =>
+        k.CriadoEm is not null && (DateTime.Now - k.CriadoEm.Value).TotalDays > 3;
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: true);
+
+    private async Task LoadAsync(bool reset)
+    {
+        // Descarta respostas antigas que cheguem depois de uma carga mais nova.
+        var version = ++_loadVersion;
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await KycService.ListPendingAsync(_filter);
+            if (version != _loadVersion) return;
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+            _loadedOnce = true;
+        }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
+    }
+
+    private Task OnPageSizeChangedAsync(int value)
+    {
+        _filter.Limit = value;
+        return LoadAsync(reset: true);
+    }
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task ApproveAsync(KycListItem item)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = "Aprovar sem abrir os documentos? O usuário será marcado como verificado. " +
+                              "O recomendado é revisar o documento e a selfie antes.",
+            ["ButtonText"] = "Aprovar mesmo assim",
+            ["Color"] = Color.Success,
+            ["Icon"] = Icons.Material.Filled.CheckCircle,
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Aprovar KYC", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled) return;
+
+        _busyId = item.Id;
+        try
+        {
+            await KycService.ApproveAsync(item.Id);
+            _items.Remove(item);
+            Snackbar.Add("Verificação aprovada.", Severity.Success);
+        }
+        catch (Exception ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        finally { _busyId = null; }
+    }
+
+    private async Task RejectAsync(KycListItem item)
+    {
+        var dialog = await DialogService.ShowAsync<RejectKycDialog>("Recusar KYC",
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not string motivo || string.IsNullOrWhiteSpace(motivo))
+            return;
+
+        _busyId = item.Id;
+        try
+        {
+            await KycService.RejectAsync(item.Id, motivo.Trim());
+            _items.Remove(item);
+            Snackbar.Add("Verificação recusada.", Severity.Info);
+        }
+        catch (Exception ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        finally { _busyId = null; }
+    }
+}

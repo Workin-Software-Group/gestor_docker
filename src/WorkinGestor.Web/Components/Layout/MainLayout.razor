@@ -1,0 +1,152 @@
+@implements IDisposable
+@inherits LayoutComponentBase
+@inject WorkinAuthStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@inject UnreadNotificationsState Unread
+@inject WorkinApiClient Api
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<MudThemeProvider Theme="@WorkinTheme.Theme" IsDarkMode="@_isDarkMode" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1" Color="Color.Primary">
+        <MudTooltip Text="@(_drawerOpen ? "Recolher menu" : "Expandir menu")">
+            <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start"
+                           OnClick="@ToggleDrawer" />
+        </MudTooltip>
+        <MudText Typo="Typo.h6" Class="ml-3 brand-title">
+            <strong>Workin</strong> <span class="brand-title-suffix">Gestor</span>
+        </MudText>
+        <MudSpacer />
+        <AuthorizeView>
+            <Authorized>
+                <MudTooltip Text="@(_isDarkMode ? "Modo claro" : "Modo escuro")">
+                    <MudIconButton Icon="@(_isDarkMode ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
+                                   Color="Color.Inherit" OnClick="@ToggleDarkModeAsync" />
+                </MudTooltip>
+
+                <MudTooltip Text="Notificações">
+                    <MudBadge Content="@Unread.BadgeText" Color="Color.Error" Overlap="true"
+                              Visible="@(Unread.Count > 0)" Class="mr-2">
+                        <MudIconButton Icon="@Icons.Material.Filled.Notifications" Color="Color.Inherit"
+                                       OnClick="@(() => Navigation.NavigateTo("/notificacoes"))" />
+                    </MudBadge>
+                </MudTooltip>
+
+                <MudTooltip Text="Meu perfil">
+                    <MudButton Color="Color.Inherit" Class="mr-2 text-none"
+                               OnClick="@(() => Navigation.NavigateTo("/perfil"))">
+                        <MudText Typo="Typo.body2">
+                            @context.User.Identity?.Name
+                            @if (context.User.IsInRole("Admin"))
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="ml-2">ADMIN</MudChip>
+                            }
+                        </MudText>
+                    </MudButton>
+                </MudTooltip>
+
+                <MudTooltip Text="Sair">
+                    <MudIconButton Icon="@Icons.Material.Filled.Logout" Color="Color.Inherit"
+                                   OnClick="@HandleLogout" />
+                </MudTooltip>
+            </Authorized>
+        </AuthorizeView>
+    </MudAppBar>
+
+    @* Sem OpenMiniOnHover: o menu só expande por clique explícito no botão — evita o layout
+       "pulando" quando o mouse só passa perto da borda, o que confundia mais do que ajudava. *@
+    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1" Variant="@DrawerVariant.Mini">
+        <NavMenu />
+    </MudDrawer>
+
+    <MudMainContent Class="gestor-main-content">
+        <MudContainer MaxWidth="MaxWidth.False">
+            @if (!_initialized)
+            {
+                <div class="d-flex justify-center align-center" style="min-height: 60vh;">
+                    <MudProgressCircular Indeterminate="true" Size="Size.Large" Color="Color.Primary" />
+                </div>
+            }
+            else
+            {
+                <AuthorizeView>
+                    <Authorized>
+                        @* Páginas com cores fora do tema do MudBlazor (ex.: paleta do gráfico)
+                           precisam saber o modo atual pra escolher uma cor com contraste. *@
+                        <CascadingValue Value="@_isDarkMode" Name="IsDarkMode">
+                            <div class="page-enter" @key="@_currentPath">@Body</div>
+                        </CascadingValue>
+                    </Authorized>
+                    <NotAuthorized>
+                        <RedirectToLogin />
+                    </NotAuthorized>
+                </AuthorizeView>
+            }
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _drawerOpen = true;
+    private bool _initialized;
+    private bool _isDarkMode;
+
+    protected override void OnInitialized()
+    {
+        Api.OnUnauthorized += HandleUnauthorized;
+        Unread.Changed += HandleUnreadChanged;
+    }
+
+    private void HandleUnreadChanged() => _ = InvokeAsync(StateHasChanged);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_initialized)
+        {
+            await AuthStateProvider.TryRestoreSessionAsync();
+            _initialized = true;
+            var savedTheme = await JS.InvokeAsync<string>("workinTheme.get");
+            _isDarkMode = savedTheme == "dark";
+            await Unread.RefreshAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task ToggleDarkModeAsync()
+    {
+        _isDarkMode = !_isDarkMode;
+        await JS.InvokeVoidAsync("workinTheme.set", _isDarkMode ? "dark" : "light");
+    }
+
+    private void HandleUnauthorized()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await AuthStateProvider.ForceSignOutAsync();
+            Snackbar.Add("Sessão expirada ou acesso negado. Faça login novamente.", Severity.Warning);
+            Navigation.NavigateTo("/login", forceLoad: false);
+        });
+    }
+
+    public void Dispose()
+    {
+        Api.OnUnauthorized -= HandleUnauthorized;
+        Unread.Changed -= HandleUnreadChanged;
+    }
+
+    // Chave do wrapper do @Body: muda a cada rota, recriando a div e reexecutando a animação de entrada.
+    private string _currentPath => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0];
+
+    private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
+
+    private async Task HandleLogout()
+    {
+        await AuthStateProvider.SignOutAsync();
+        Navigation.NavigateTo("/login", forceLoad: false);
+    }
+}

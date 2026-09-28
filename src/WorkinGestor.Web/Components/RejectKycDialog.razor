@@ -1,0 +1,89 @@
+@namespace WorkinGestor.Web.Components
+
+<MudDialog>
+    <DialogContent>
+        <div class="reject-intro mb-4">
+            <div class="reject-icon"><MudIcon Icon="@Icons.Material.Filled.ReportProblem" Size="Size.Small" /></div>
+            <MudText Typo="Typo.body2">
+                Informe o motivo da recusa. Essa mensagem será visível para o usuário.
+            </MudText>
+        </div>
+        <span class="reject-label">Motivos comuns</span>
+        <div class="reject-reasons">
+            @foreach (var r in CommonReasons)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Error"
+                         Variant="@(_motivo == r ? Variant.Filled : Variant.Outlined)"
+                         OnClick="@(() => _motivo = r)">
+                    @r
+                </MudChip>
+            }
+        </div>
+        <MudTextField @bind-Value="_motivo"
+                      Label="Motivo da recusa"
+                      Variant="Variant.Outlined"
+                      Lines="3"
+                      MaxLength="500"
+                      Counter="500"
+                      Immediate="true"
+                      Required="true"
+                      Error="@(_attempted && string.IsNullOrWhiteSpace(_motivo))"
+                      ErrorText="O motivo é obrigatório." />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="Confirm">
+            Recusar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .reject-intro { display: flex; align-items: flex-start; gap: 0.7rem; }
+    .reject-label {
+        display: block;
+        margin-bottom: 0.35rem;
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+    }
+    .reject-reasons { display: flex; flex-wrap: wrap; gap: 0.2rem; margin-bottom: 0.9rem; }
+    .reject-icon {
+        flex-shrink: 0;
+        width: 30px; height: 30px;
+        border-radius: 8px;
+        background: rgba(var(--mud-palette-error-rgb), 0.12);
+        color: rgb(var(--mud-palette-error-rgb));
+        display: flex; align-items: center; justify-content: center;
+        margin-top: 0.1rem;
+    }
+</style>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    // Clicar preenche o campo; o texto continua editável pra complementar.
+    private static readonly string[] CommonReasons =
+    {
+        "Documento ilegível ou desfocado",
+        "Selfie não corresponde ao documento",
+        "Documento vencido",
+        "Foto do documento cortada ou incompleta",
+        "Tipo de documento não aceito",
+        "Selfie sem o rosto visível",
+    };
+
+    private string _motivo = string.Empty;
+    private bool _attempted;
+
+    private void Confirm()
+    {
+        _attempted = true;
+        if (string.IsNullOrWhiteSpace(_motivo)) return;
+        MudDialog.Close(DialogResult.Ok<string>(_motivo.Trim()));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

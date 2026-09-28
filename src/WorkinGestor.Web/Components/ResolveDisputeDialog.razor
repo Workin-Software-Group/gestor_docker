@@ -1,0 +1,229 @@
+@namespace WorkinGestor.Web.Components
+
+<MudDialog>
+    <DialogContent>
+        <span class="rd-label">Motivo informado</span>
+        <div class="dispute-quote mb-5">
+            <MudText Typo="Typo.body2" Style="white-space: pre-line;">@Motivo</MudText>
+        </div>
+
+        <span class="rd-label">Como resolver?</span>
+        <div class="rd-options" role="radiogroup" aria-label="Como resolver">
+            @foreach (var opt in Options)
+            {
+                var selected = _resolucao == opt.Value;
+                <button type="button" role="radio" aria-checked="@(selected ? "true" : "false")"
+                        class="rd-option @(selected ? "rd-option-selected" : "")"
+                        style="--opt-rgb: var(--mud-palette-@(opt.Palette)-rgb);"
+                        @onclick="@(() => _resolucao = opt.Value)">
+                    <span class="rd-option-icon"><MudIcon Icon="@opt.Icon" /></span>
+                    <span class="rd-option-title">@opt.Title</span>
+                    <span class="rd-option-desc">@opt.Description</span>
+                </button>
+            }
+        </div>
+
+        @if (_resolucao == DisputeResolucao.Dividido)
+        {
+            <div class="rd-split">
+                <div class="rd-split-bar" aria-hidden="true">
+                    <span class="rd-split-cliente" style="width: @(_percentual.ToString("0", System.Globalization.CultureInfo.InvariantCulture))%;"></span>
+                </div>
+                <div class="rd-split-legend">
+                    <span><i class="rd-dot rd-dot-cliente"></i> Cliente <strong>@_percentual.ToString("0")%</strong></span>
+                    <span>Prestador <strong>@((100 - _percentual).ToString("0"))%</strong> <i class="rd-dot rd-dot-prestador"></i></span>
+                </div>
+                <MudSlider T="decimal" @bind-Value="_percentual" Min="0" Max="100" Step="5"
+                           Color="Color.Info" aria-label="Percentual para o cliente" />
+                <div class="rd-presets">
+                    @foreach (var p in new decimal[] { 25, 50, 75 })
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="@(_percentual == p ? Variant.Filled : Variant.Outlined)"
+                                 Color="Color.Info" OnClick="@(() => _percentual = p)">
+                            @p.ToString("0")% / @((100 - p).ToString("0"))%
+                        </MudChip>
+                    }
+                </div>
+            </div>
+        }
+
+        <MudTextField @bind-Value="_observacao"
+                      Label="Observação (opcional)"
+                      HelperText="Registrada junto com a decisão."
+                      Variant="Variant.Outlined"
+                      Lines="2"
+                      MaxLength="500"
+                      Counter="500"
+                      Immediate="true"
+                      Class="mt-4" />
+
+        @if (!string.IsNullOrEmpty(_resolucao))
+        {
+            <div class="rd-summary">
+                <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" />
+                <span>@Summary</span>
+            </div>
+        }
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Confirm"
+                   StartIcon="@Icons.Material.Filled.Gavel"
+                   Disabled="@string.IsNullOrEmpty(_resolucao)">
+            Confirmar resolução
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .rd-label {
+        display: block;
+        margin-bottom: 0.4rem;
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+    }
+    .dispute-quote {
+        border-left: 3px solid rgba(var(--mud-palette-warning-rgb), 0.6);
+        background: rgba(var(--mud-palette-warning-rgb), 0.06);
+        border-radius: 0 8px 8px 0;
+        padding: 0.75rem 1rem;
+        max-height: 160px;
+        overflow-y: auto;
+    }
+
+    .rd-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+    @@media (max-width: 560px) { .rd-options { grid-template-columns: 1fr; } }
+    .rd-option {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.3rem;
+        padding: 0.85rem;
+        text-align: left;
+        border-radius: 12px;
+        border: 1.5px solid var(--mud-palette-lines-default);
+        background: var(--mud-palette-surface);
+        color: var(--mud-palette-text-primary);
+        font: inherit;
+        cursor: pointer;
+        transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+    }
+    .rd-option:hover { border-color: rgba(var(--opt-rgb), 0.55); }
+    .rd-option-selected,
+    .rd-option-selected:hover {
+        border-color: rgb(var(--opt-rgb));
+        background: rgba(var(--opt-rgb), 0.07);
+        box-shadow: 0 0 0 3px rgba(var(--opt-rgb), 0.14);
+    }
+    .rd-option-icon {
+        width: 32px; height: 32px;
+        border-radius: 9px;
+        display: flex; align-items: center; justify-content: center;
+        background: rgba(var(--opt-rgb), 0.14);
+        color: rgb(var(--opt-rgb));
+        margin-bottom: 0.2rem;
+    }
+    .rd-option-title { font-size: 0.85rem; font-weight: 700; }
+    .rd-option-desc { font-size: 0.75rem; line-height: 1.4; color: var(--mud-palette-text-secondary); }
+
+    .rd-split {
+        margin-top: 1rem;
+        padding: 1rem;
+        border-radius: 12px;
+        background: rgba(var(--mud-palette-info-rgb), 0.05);
+    }
+    .rd-split-bar {
+        height: 10px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgb(var(--mud-palette-secondary-rgb));
+    }
+    .rd-split-cliente {
+        display: block;
+        height: 100%;
+        background: rgb(var(--mud-palette-info-rgb));
+        transition: width .2s ease;
+    }
+    .rd-split-legend {
+        display: flex;
+        justify-content: space-between;
+        margin: 0.5rem 0 0.25rem;
+        font-size: 0.82rem;
+        font-variant-numeric: tabular-nums;
+    }
+    .rd-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 0.25rem; }
+    .rd-dot-cliente { background: rgb(var(--mud-palette-info-rgb)); }
+    .rd-dot-prestador { background: rgb(var(--mud-palette-secondary-rgb)); }
+    .rd-presets { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+
+    .rd-summary {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        margin-top: 1rem;
+        padding: 0.7rem 0.85rem;
+        border-radius: 10px;
+        background: rgba(var(--mud-palette-primary-rgb), 0.06);
+        font-size: 0.85rem;
+    }
+    .rd-summary .mud-icon-root { color: var(--mud-palette-primary); margin-top: 1px; }
+</style>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string Motivo { get; set; } = string.Empty;
+
+    private sealed record Option(string Value, string Title, string Description, string Icon, string Palette);
+
+    private static readonly Option[] Options =
+    {
+        new(DisputeResolucao.FavorCliente, "A favor do cliente", "Reembolso integral ao cliente.",
+            Icons.Material.Filled.Person, "info"),
+        new(DisputeResolucao.FavorPrestador, "A favor do prestador", "Pagamento integral ao prestador.",
+            Icons.Material.Filled.Engineering, "secondary"),
+        new(DisputeResolucao.Dividido, "Dividir", "Você define quanto vai para cada lado.",
+            Icons.Material.Filled.CallSplit, "warning"),
+    };
+
+    private string _resolucao = string.Empty;
+    private decimal _percentual = 50;
+    private string _observacao = string.Empty;
+    private string? _error;
+
+    public record Result(string Resolucao, decimal? PercentualCliente, string? Observacao);
+
+    private string Summary => _resolucao switch
+    {
+        DisputeResolucao.FavorCliente => "O cliente recebe 100% do valor de volta e a disputa é encerrada.",
+        DisputeResolucao.FavorPrestador => "O prestador recebe 100% do valor e a disputa é encerrada.",
+        DisputeResolucao.Dividido =>
+            $"O cliente recebe {_percentual:0}% de volta e o prestador fica com {100 - _percentual:0}%. A disputa é encerrada.",
+        _ => "",
+    };
+
+    private void Confirm()
+    {
+        _error = null;
+        if (string.IsNullOrEmpty(_resolucao))
+        {
+            _error = "Escolha uma das opções de resolução.";
+            return;
+        }
+
+        decimal? pct = _resolucao == DisputeResolucao.Dividido ? _percentual : null;
+        string? obs = string.IsNullOrWhiteSpace(_observacao) ? null : _observacao.Trim();
+
+        MudDialog.Close(DialogResult.Ok(new Result(_resolucao, pct, obs)));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

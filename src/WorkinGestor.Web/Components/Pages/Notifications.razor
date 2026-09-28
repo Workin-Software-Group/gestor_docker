@@ -1,0 +1,406 @@
+@page "/notificacoes"
+@implements IDisposable
+@inject INotificationService NotificationService
+@inject UnreadNotificationsState Unread
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+
+<PageTitle>Notificações · Workin Gestor</PageTitle>
+
+<AuthorizeView>
+    <Authorized>
+        <AdminBreadcrumb Current="Notificações" />
+        <PageHeader Title="Notificações" Subtitle="Avisos sobre eventos da sua conta na plataforma.">
+            <MudButton StartIcon="@Icons.Material.Filled.DoneAll" Variant="Variant.Outlined" Color="Color.Primary"
+                       OnClick="@MarkAllReadAsync" Disabled="@(_loading || _markingAll || Unread.Count == 0)">
+                Marcar todas como lidas
+            </MudButton>
+        </PageHeader>
+
+        <div class="list-panel">
+            <div class="list-toolbar">
+                <MudToggleGroup T="string" Value="@_statusKey" ValueChanged="@OnStatusChangedAsync"
+                                Size="Size.Small" Color="Color.Primary" Outlined="true" CheckMark="false" Class="list-toggle">
+                    <MudToggleItem Value="@("todas")" Text="Todas" />
+                    <MudToggleItem Value="@("nao-lidas")" Text="@(Unread.Count > 0 ? $"Não lidas ({Unread.BadgeText})" : "Não lidas")" />
+                    <MudToggleItem Value="@("lidas")" Text="Lidas" />
+                </MudToggleGroup>
+
+                <MudSpacer />
+                <MudTooltip Text="Recarregar">
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
+                                   Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                                   OnClick="@(() => LoadAsync(reset: false))" aria-label="Recarregar" />
+                </MudTooltip>
+            </div>
+
+            @if (_loading && _loadedOnce)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Size="Size.Small" />
+            }
+
+            @if (_error is not null)
+            {
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar notificações: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               OnClick="@(() => LoadAsync(reset: false))">
+                        Tentar novamente
+                    </MudButton>
+                </div>
+            }
+            else if (_loading && !_loadedOnce)
+            {
+                <div class="list-skeleton">
+                    @for (var i = 0; i < 5; i++)
+                    {
+                        <div class="list-skeleton-row">
+                            <MudSkeleton SkeletonType="SkeletonType.Circle" Width="38px" Height="38px" />
+                            <div style="flex: 1;"><MudSkeleton Width="40%" /><MudSkeleton Width="75%" /></div>
+                            <MudSkeleton Width="50px" />
+                        </div>
+                    }
+                </div>
+            }
+            else if (_items.Count == 0)
+            {
+                <div class="nt-empty">
+                    <span class="nt-empty-icon">
+                        <MudIcon Icon="@(_statusKey == "nao-lidas" ? Icons.Material.Filled.MarkEmailRead : Icons.Material.Filled.NotificationsNone)" Size="Size.Large" />
+                    </span>
+                    <strong>@(_statusKey == "nao-lidas" ? "Você está em dia" : "Nenhuma notificação por aqui")</strong>
+                    <span>@(_statusKey == "nao-lidas" ? "Nenhuma notificação não lida." : "Quando algo acontecer na sua conta, aparece aqui.")</span>
+                </div>
+            }
+            else
+            {
+                <div class="nt-feed">
+                    @foreach (var group in _items.GroupBy(i => i.CriadoEm?.Date))
+                    {
+                        <div class="nt-day">@DayLabel(group.Key)</div>
+                        <ul class="nt-list">
+                            @foreach (var item in group)
+                            {
+                                var tipo = TipoInfo(item.Tipo);
+                                <li class="nt-item @(item.Lida ? "" : "nt-item-unread")" @key="item.Id">
+                                    <button type="button" class="nt-main" @onclick="@(() => OpenAsync(item))"
+                                            aria-label="@($"{item.Titulo}{(item.Lida ? "" : " (não lida)")}")">
+                                        <span class="nt-icon" style="@($"--nt-rgb: var({tipo.RgbVar});")">
+                                            <MudIcon Icon="@tipo.Icon" Size="Size.Small" />
+                                        </span>
+                                        <span class="nt-text">
+                                            <span class="nt-title">@item.Titulo</span>
+                                            @if (!string.IsNullOrWhiteSpace(item.Corpo))
+                                            {
+                                                <span class="nt-body">@item.Corpo</span>
+                                            }
+                                            <span class="nt-meta">
+                                                <span class="nt-category">@tipo.Categoria</span>
+                                                <span aria-hidden="true">·</span>
+                                                <RelativeTime Value="@item.CriadoEm" />
+                                                @if (tipo.Href is not null)
+                                                {
+                                                    <span aria-hidden="true">·</span>
+                                                    <span class="nt-link">Abrir @tipo.HrefLabel <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Style="font-size: 14px; vertical-align: -2px;" /></span>
+                                                }
+                                            </span>
+                                        </span>
+                                        @if (!item.Lida)
+                                        {
+                                            <span class="nt-dot" aria-hidden="true"></span>
+                                        }
+                                    </button>
+
+                                    <div class="nt-actions">
+                                        @if (!item.Lida)
+                                        {
+                                            <MudTooltip Text="Marcar como lida">
+                                                <MudIconButton Icon="@Icons.Material.Filled.Done" Size="Size.Small"
+                                                               OnClick="@(() => MarkReadAsync(item))" aria-label="Marcar como lida" />
+                                            </MudTooltip>
+                                        }
+                                        <MudTooltip Text="Remover">
+                                            <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error"
+                                                           OnClick="@(() => DeleteAsync(item))" aria-label="Remover notificação" />
+                                        </MudTooltip>
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            }
+
+            @if (_error is null && (_items.Count > 0 || _pageIndex > 0))
+            {
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_limit" PageSizeChanged="@OnPageSizeChangedAsync"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="notificações"
+                               OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
+            }
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <RedirectToLogin />
+    </NotAuthorized>
+</AuthorizeView>
+
+<style>
+    .nt-feed { padding: 0.25rem 0.75rem 0.75rem; }
+    .nt-day {
+        padding: 0.9rem 0.5rem 0.4rem;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mud-palette-text-secondary);
+    }
+    .nt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+    .nt-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.25rem;
+        border-radius: 12px;
+        transition: background-color .12s ease;
+    }
+    .nt-item:hover { background: rgba(var(--mud-palette-primary-rgb), 0.04); }
+    .nt-item-unread { background: rgba(var(--mud-palette-primary-rgb), 0.06); }
+    .nt-item-unread:hover { background: rgba(var(--mud-palette-primary-rgb), 0.1); }
+
+    .nt-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: flex-start;
+        gap: 0.85rem;
+        padding: 0.75rem 0.5rem 0.75rem 0.75rem;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+        border-radius: 12px;
+    }
+    .nt-icon {
+        flex-shrink: 0;
+        width: 38px; height: 38px;
+        border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        background: rgba(var(--nt-rgb), 0.14);
+        color: rgb(var(--nt-rgb));
+    }
+    .nt-item:not(.nt-item-unread) .nt-icon { opacity: 0.7; }
+    .nt-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; }
+    .nt-title { font-size: 0.9rem; color: var(--mud-palette-text-primary); }
+    .nt-item-unread .nt-title { font-weight: 700; }
+    .nt-body { font-size: 0.85rem; color: var(--mud-palette-text-secondary); line-height: 1.45; }
+    .nt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; font-size: 0.76rem; color: var(--mud-palette-text-secondary); margin-top: 0.1rem; }
+    .nt-category { font-weight: 600; }
+    .nt-link { color: var(--mud-palette-primary); font-weight: 600; }
+    .nt-dot {
+        flex-shrink: 0;
+        width: 9px; height: 9px;
+        margin-top: 0.4rem;
+        border-radius: 50%;
+        background: var(--mud-palette-primary);
+    }
+
+    .nt-actions { display: flex; padding: 0.6rem 0.4rem 0 0; opacity: 0; transition: opacity .12s ease; }
+    .nt-item:hover .nt-actions,
+    .nt-item:focus-within .nt-actions { opacity: 1; }
+    @@media (hover: none) { .nt-actions { opacity: 1; } }
+
+    .nt-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 0.3rem;
+        padding: 3rem 1rem;
+    }
+    .nt-empty span:last-child { font-size: 0.85rem; color: var(--mud-palette-text-secondary); }
+    .nt-empty-icon {
+        width: 60px; height: 60px;
+        border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        margin-bottom: 0.4rem;
+        background: rgba(var(--mud-palette-primary-rgb), 0.1);
+        color: var(--mud-palette-primary);
+    }
+</style>
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    private sealed record TipoDef(string Categoria, string Icon, string RgbVar, string? Href, string? HrefLabel);
+
+    // Tipos aceitos pelo backend (CheckConstraint em Notificacao.tipo). Href leva à tela do
+    // Gestor relacionada, quando existe uma.
+    private static TipoDef TipoInfo(string tipo) => tipo switch
+    {
+        "PROPOSTA_RECEBIDA" or "PROPOSTA_ACEITA" or "PROPOSTA_RECUSADA" or "CONTRAPROPOSTA"
+            => new("Proposta", Icons.Material.Filled.LocalOffer, "--mud-palette-info-rgb", "/admin/requests", "solicitações"),
+        "NOVA_MENSAGEM"
+            => new("Mensagem", Icons.Material.Filled.Chat, "--mud-palette-primary-rgb", null, null),
+        "OS_AGENDADA" or "OS_EM_ANDAMENTO" or "OS_CONCLUIDA"
+            => new("Ordem de serviço", Icons.Material.Filled.Assignment, "--mud-palette-tertiary-rgb", "/admin/orders", "ordens"),
+        "PAGAMENTO_RECEBIDO" or "PAGAMENTO_LIBERADO"
+            => new("Pagamento", Icons.Material.Filled.Payments, "--mud-palette-success-rgb", "/admin/transactions", "transações"),
+        "NOVA_AVALIACAO"
+            => new("Avaliação", Icons.Material.Filled.Star, "--mud-palette-warning-rgb", null, null),
+        "DISPUTA_ABERTA" or "DISPUTA_RESOLVIDA"
+            => new("Disputa", Icons.Material.Filled.Gavel, "--mud-palette-error-rgb", "/admin/disputes", "disputas"),
+        "KYC_APROVADO" or "KYC_RECUSADO"
+            => new("Verificação", Icons.Material.Filled.VerifiedUser, "--mud-palette-secondary-rgb", "/admin/kyc", "verificações"),
+        _ => new("Aviso", Icons.Material.Filled.Notifications, "--mud-palette-primary-rgb", null, null),
+    };
+
+    private static string DayLabel(DateTime? day)
+    {
+        if (day is null) return "Sem data";
+        if (day == DateTime.Today) return "Hoje";
+        if (day == DateTime.Today.AddDays(-1)) return "Ontem";
+        var label = day.Value.ToString(day.Value.Year == DateTime.Today.Year ? "dddd, d 'de' MMMM" : "d 'de' MMMM 'de' yyyy", PtBr);
+        return char.ToUpper(label[0]) + label[1..];
+    }
+
+    private List<NotificationItem> _items = new();
+    private string _statusKey = "todas";
+    private int _limit = 20;
+    private bool _loading, _hasMore, _loadedOnce, _markingAll;
+    private string? _error;
+    private int _loadVersion;
+    private string? _cursor;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Unread.Changed += HandleUnreadChanged;
+        await LoadAsync(reset: true);
+    }
+
+    private void HandleUnreadChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Unread.Changed -= HandleUnreadChanged;
+
+    private async Task LoadAsync(bool reset)
+    {
+        // Descarta respostas antigas que cheguem depois de uma carga mais nova.
+        var version = ++_loadVersion;
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _cursor = null; }
+        try
+        {
+            bool? lida = _statusKey switch { "lidas" => true, "nao-lidas" => false, _ => null };
+            var result = await NotificationService.ListAsync(lida, _limit, _cursor);
+            if (version != _loadVersion) return;
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+            _loadedOnce = true;
+        }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
+
+        // Aproveita a recarga pra acertar o sino (pode ter chegado notificação nova).
+        if (reset) await Unread.RefreshAsync();
+    }
+
+    private Task OnStatusChangedAsync(string key)
+    {
+        _statusKey = key;
+        return LoadAsync(reset: true);
+    }
+
+    private Task OnPageSizeChangedAsync(int value)
+    {
+        _limit = value;
+        return LoadAsync(reset: true);
+    }
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_cursor);
+        _cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    // Clicar na notificação marca como lida e, se houver tela relacionada, leva até ela.
+    private async Task OpenAsync(NotificationItem item)
+    {
+        if (!item.Lida) await MarkReadAsync(item);
+        if (TipoInfo(item.Tipo).Href is { } href) Nav.NavigateTo(href);
+    }
+
+    private async Task MarkReadAsync(NotificationItem item)
+    {
+        if (item.Lida) return;
+        item.Lida = true; // otimista: a interface responde na hora
+        try
+        {
+            await NotificationService.MarkReadAsync(item.Id);
+            await Unread.DecrementAsync();
+            // No filtro "Não lidas", a notificação lida sai da lista.
+            if (_statusKey == "nao-lidas") _items.Remove(item);
+        }
+        catch (Exception ex)
+        {
+            item.Lida = false;
+            Snackbar.Add($"Erro: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task MarkAllReadAsync()
+    {
+        _markingAll = true;
+        try
+        {
+            await NotificationService.MarkAllReadAsync();
+            foreach (var item in _items) item.Lida = true;
+            if (_statusKey == "nao-lidas") _items.Clear();
+            Unread.Clear();
+            Snackbar.Add("Todas as notificações foram marcadas como lidas.", Severity.Success);
+        }
+        catch (Exception ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        finally { _markingAll = false; }
+    }
+
+    private async Task DeleteAsync(NotificationItem item)
+    {
+        var index = _items.IndexOf(item);
+        _items.Remove(item); // otimista
+        try
+        {
+            await NotificationService.DeleteAsync(item.Id);
+            if (!item.Lida) await Unread.DecrementAsync();
+            Snackbar.Add("Notificação removida.", Severity.Normal);
+        }
+        catch (Exception ex)
+        {
+            if (index >= 0) _items.Insert(Math.Min(index, _items.Count), item);
+            Snackbar.Add($"Erro: {ex.Message}", Severity.Error);
+        }
+    }
+}

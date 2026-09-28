@@ -1,0 +1,479 @@
+@page "/admin/users"
+@inject IUserAdminService UserAdminService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject IJSRuntime JS
+
+<PageTitle>Usuários · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <AdminBreadcrumb Current="Usuários" />
+        <PageHeader Title="Usuários" Subtitle="Liste, filtre e gerencie clientes e prestadores cadastrados na plataforma.">
+            <MudButton StartIcon="@(_exporting ? null : Icons.Material.Filled.Download)"
+                       Variant="Variant.Outlined" Color="Color.Primary"
+                       OnClick="@ExportCsvAsync" Disabled="@(_loading || _exporting)">
+                @if (_exporting)
+                {
+                    <MudProgressCircular Indeterminate="true" Size="Size.Small" Class="mr-2" Style="width:16px;height:16px;" />
+                    <text>Exportando…</text>
+                }
+                else
+                {
+                    <text>Exportar CSV</text>
+                }
+            </MudButton>
+        </PageHeader>
+
+        <div class="list-panel">
+            @* ---------- barra de filtros: tudo se aplica sozinho, sem botão "Aplicar" ---------- *@
+            <div class="list-toolbar">
+                <MudToggleGroup T="string" Value="@StatusKey" ValueChanged="@OnStatusChangedAsync"
+                                Size="Size.Small" Color="Color.Primary" Outlined="true" CheckMark="false"
+                                Class="list-toggle">
+                    <MudToggleItem Value="@("todos")" Text="Todos" />
+                    <MudToggleItem Value="@("ativos")" Text="Ativos" />
+                    <MudToggleItem Value="@("inativos")" Text="Inativos" />
+                </MudToggleGroup>
+
+                <MudTextField T="string" @bind-Value="_filter.Search" Placeholder="Buscar por nome ou e-mail…"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                              DebounceInterval="400" OnDebounceIntervalElapsed="@(_ => ReloadFromStartAsync())"
+                              OnClearButtonClick="@(_ => ReloadFromStartAsync())"
+                              Class="list-search" aria-label="Buscar por nome ou e-mail" />
+
+                <MudSelect T="string?" Value="@_filter.TipoUsuario" ValueChanged="@OnTipoChangedAsync"
+                           Placeholder="Todos os tipos" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                           Class="list-select" Clearable="true" aria-label="Tipo de usuário">
+                    <MudSelectItem T="string?" Value="@("CLIENTE")">Cliente</MudSelectItem>
+                    <MudSelectItem T="string?" Value="@("PRESTADOR")">Prestador</MudSelectItem>
+                    <MudSelectItem T="string?" Value="@("AMBOS")">Cliente e prestador</MudSelectItem>
+                </MudSelect>
+
+                @if (ActiveFilterCount > 0)
+                {
+                    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.FilterAltOff"
+                               OnClick="@ClearFiltersAsync" Class="list-clear">
+                        Limpar filtros (@ActiveFilterCount)
+                    </MudButton>
+                }
+
+                <MudSpacer />
+                <MudTooltip Text="Recarregar">
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
+                                   Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                                   OnClick="@(() => LoadAsync(resetPagination: false))" aria-label="Recarregar" />
+                </MudTooltip>
+            </div>
+
+            @if (_error is not null)
+            {
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar usuários: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               OnClick="@(() => LoadAsync(resetPagination: false))">
+                        Tentar novamente
+                    </MudButton>
+                </div>
+            }
+            else if (_loading && !_loadedOnce)
+            {
+                @* Esqueleto só na primeira carga; depois a tabela fica visível com a barra de progresso. *@
+                <div class="list-skeleton">
+                    @for (var i = 0; i < 6; i++)
+                    {
+                        <div class="list-skeleton-row">
+                            <MudSkeleton SkeletonType="SkeletonType.Circle" Width="36px" Height="36px" />
+                            <div style="flex: 2;"><MudSkeleton Width="45%" /><MudSkeleton Width="65%" /></div>
+                            <MudSkeleton Width="80px" Style="flex:1;" />
+                            <MudSkeleton Width="70px" Style="flex:1;" />
+                            <MudSkeleton Width="90px" Style="flex:1;" />
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Breakpoint="Breakpoint.Sm"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary" Context="row"
+                          Class="list-table" RowClass="list-row">
+                    <HeaderContent>
+                        <MudTh>Usuário</MudTh>
+                        <MudTh>Tipo</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh Style="text-align:center;">Verificado</MudTh>
+                        <MudTh>Cadastro</MudTh>
+                        <MudTh Style="width: 56px;"><span class="sr-only">Ações</span></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Usuário">
+                            <div class="user-cell @(row.IsAtivo ? "" : "user-cell-inactive")">
+                                <div class="user-avatar" style="@AvatarStyle(row)">@Initials(row.Nome)</div>
+                                <div class="user-cell-text">
+                                    <span class="user-name">
+                                        <MudHighlighter Text="@row.Nome" HighlightedText="@_filter.Search" />
+                                        @if (row.IsAdmin)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="ml-1 my-0">ADMIN</MudChip>
+                                        }
+                                    </span>
+                                    <span class="user-email">
+                                        <CopyableText Value="@row.Email" MaxLength="0" Mono="false" Label="E-mail" />
+                                    </span>
+                                </div>
+                            </div>
+                        </MudTd>
+                        <MudTd DataLabel="Tipo">
+                            <MudChip T="string" Size="Size.Small" Color="@TipoColor(row.TipoUsuario)" Class="my-0">
+                                @TipoLabel(row.TipoUsuario)
+                            </MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Status">
+                            <span class="status-dot @(row.IsAtivo ? "status-dot-on" : "status-dot-off")">
+                                @(row.IsAtivo ? "Ativo" : "Inativo")
+                            </span>
+                        </MudTd>
+                        <MudTd DataLabel="Verificado" Style="text-align:center;">
+                            <MudTooltip Text="@(row.IsVerificado ? "Identidade verificada (KYC aprovado)" : "Identidade ainda não verificada")">
+                                <MudIcon Icon="@(row.IsVerificado ? Icons.Material.Filled.Verified : Icons.Material.Outlined.HelpOutline)"
+                                         Color="@(row.IsVerificado ? Color.Success : Color.Default)" Size="Size.Small"
+                                         Style="@(row.IsVerificado ? null : "opacity:.45;")" />
+                            </MudTooltip>
+                        </MudTd>
+                        <MudTd DataLabel="Cadastro"><RelativeTime Value="@row.CriadoEm" /></MudTd>
+                        <MudTd DataLabel="Ações" Style="text-align:right;">
+                            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true"
+                                     AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight"
+                                     aria-label="@($"Ações para {row.Nome}")">
+                                <MudMenuItem Icon="@Icons.Material.Outlined.Email" OnClick="@(() => CopyAsync(row.Email, "E-mail"))">
+                                    Copiar e-mail
+                                </MudMenuItem>
+                                <MudMenuItem Icon="@Icons.Material.Outlined.Tag" OnClick="@(() => CopyAsync(row.Id, "ID"))">
+                                    Copiar ID
+                                </MudMenuItem>
+                                <MudDivider Class="my-1" />
+                                @if (row.IsAdmin)
+                                {
+                                    <MudMenuItem Icon="@Icons.Material.Filled.Lock" Disabled="true">
+                                        Contas admin não podem ser desativadas
+                                    </MudMenuItem>
+                                }
+                                else if (row.IsAtivo)
+                                {
+                                    <MudMenuItem Icon="@Icons.Material.Filled.Block" IconColor="Color.Error"
+                                                 OnClick="@(() => OpenToggleDialogAsync(row))">
+                                        <span style="color: var(--mud-palette-error);">Desativar conta</span>
+                                    </MudMenuItem>
+                                }
+                                else
+                                {
+                                    <MudMenuItem Icon="@Icons.Material.Filled.CheckCircle" IconColor="Color.Success"
+                                                 OnClick="@(() => OpenToggleDialogAsync(row))">
+                                        Reativar conta
+                                    </MudMenuItem>
+                                }
+                            </MudMenu>
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        @if (ActiveFilterCount > 0)
+                        {
+                            <EmptyState Icon="@Icons.Material.Filled.PersonSearch" Text="Nenhum usuário encontrado com esses filtros." />
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="@ClearFiltersAsync" Class="mb-4">
+                                Limpar filtros
+                            </MudButton>
+                        }
+                        else
+                        {
+                            <EmptyState Icon="@Icons.Material.Filled.People" Text="Nenhum usuário cadastrado ainda." />
+                        }
+                    </NoRecordsContent>
+                </MudTable>
+
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit" PageSizeChanged="@OnPageSizeChangedAsync"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="usuários"
+                               OnPrevious="@PreviousPageAsync" OnNext="@NextPageAsync" />
+            }
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+<style>
+    .user-cell { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+    .user-cell-inactive .user-avatar { filter: grayscale(1); opacity: 0.55; }
+    .user-cell-inactive .user-name { color: var(--mud-palette-text-secondary); }
+    .user-avatar {
+        flex-shrink: 0;
+        width: 36px; height: 36px;
+        border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+    }
+    .user-cell-text { display: flex; flex-direction: column; min-width: 0; }
+    .user-name { font-weight: 600; display: inline-flex; align-items: center; flex-wrap: wrap; }
+    .user-email { font-size: 0.8rem; color: var(--mud-palette-text-secondary); }
+
+</style>
+
+@code {
+    private readonly UsuarioListFilter _filter = new() { Limit = 20 };
+
+    private List<UsuarioListItem> _items = new();
+    private bool _loading;
+    private bool _loadedOnce;
+    private bool _hasMore;
+    private bool _exporting;
+    private string? _error;
+
+    // Incrementado a cada carga: se o usuário digita rápido, respostas antigas que chegarem
+    // depois da mais nova são descartadas em vez de sobrescrever a tabela.
+    private int _loadVersion;
+
+    private const int ExportRowCap = 2000;
+
+    // Cursor-based pagination: a API só dá "próximo cursor". Pra voltar, mantemos
+    // uma pilha de cursores usados em cada página visitada.
+    private readonly Stack<string?> _cursorHistory = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    private int ActiveFilterCount =>
+        (string.IsNullOrWhiteSpace(_filter.Search) ? 0 : 1)
+        + (_filter.TipoUsuario is null ? 0 : 1)
+        + (_filter.IsAtivo is null ? 0 : 1);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync(resetPagination: true);
+    }
+
+    private async Task LoadAsync(bool resetPagination)
+    {
+        var version = ++_loadVersion;
+        _loading = true;
+        _error = null;
+
+        if (resetPagination)
+        {
+            _cursorHistory.Clear();
+            _nextCursor = null;
+            _pageIndex = 0;
+            _filter.Cursor = null;
+        }
+
+        try
+        {
+            var result = await UserAdminService.ListAsync(_filter);
+            if (version != _loadVersion) return;
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+            _loadedOnce = true;
+        }
+        catch (ApiException ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = $"Falha de conexão: {ex.Message}";
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
+    }
+
+    private Task ReloadFromStartAsync() => LoadAsync(resetPagination: true);
+
+    private async Task NextPageAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _cursorHistory.Push(_filter.Cursor);   // guarda cursor da página atual pra poder voltar
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(resetPagination: false);
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        if (_cursorHistory.Count == 0) return;
+        _filter.Cursor = _cursorHistory.Pop();
+        _pageIndex--;
+        await LoadAsync(resetPagination: false);
+    }
+
+    private Task OnTipoChangedAsync(string? value)
+    {
+        _filter.TipoUsuario = value;
+        return ReloadFromStartAsync();
+    }
+
+    // O toggle usa chaves em texto: com bool? o valor null ("Todos") seria lido como "nada selecionado".
+    private string StatusKey => _filter.IsAtivo switch { true => "ativos", false => "inativos", _ => "todos" };
+
+    private Task OnStatusChangedAsync(string value)
+    {
+        _filter.IsAtivo = value switch { "ativos" => true, "inativos" => false, _ => null };
+        return ReloadFromStartAsync();
+    }
+
+    private Task OnPageSizeChangedAsync(int value)
+    {
+        _filter.Limit = value;
+        return ReloadFromStartAsync();
+    }
+
+    private Task ClearFiltersAsync()
+    {
+        _filter.Search = null;
+        _filter.TipoUsuario = null;
+        _filter.IsAtivo = null;
+        return ReloadFromStartAsync();
+    }
+
+    private async Task CopyAsync(string value, string label)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", value);
+            Snackbar.Add($"{label} copiado.", Severity.Normal);
+        }
+        catch
+        {
+            Snackbar.Add("Não foi possível copiar automaticamente.", Severity.Warning);
+        }
+    }
+
+    private async Task ExportCsvAsync()
+    {
+        _exporting = true;
+        try
+        {
+            var exportFilter = new UsuarioListFilter
+            {
+                IsAtivo = _filter.IsAtivo,
+                TipoUsuario = _filter.TipoUsuario,
+                Search = _filter.Search,
+                Limit = 100,
+            };
+
+            var all = new List<UsuarioListItem>();
+            while (all.Count < ExportRowCap)
+            {
+                var page = await UserAdminService.ListAsync(exportFilter);
+                all.AddRange(page.Items);
+                if (!page.HasMore || page.NextCursor is null) break;
+                exportFilter.Cursor = page.NextCursor;
+            }
+
+            var csv = CsvExport.Build(
+                new[] { "Nome", "E-mail", "Tipo", "Status", "Verificado", "Admin", "Criado em" },
+                all.Select(u => (IReadOnlyList<string>)new[]
+                {
+                    u.Nome, u.Email, u.TipoUsuario,
+                    u.IsAtivo ? "Ativo" : "Inativo",
+                    u.IsVerificado ? "Sim" : "Não",
+                    u.IsAdmin ? "Sim" : "Não",
+                    u.CriadoEm?.ToString("dd/MM/yyyy HH:mm") ?? "",
+                }));
+
+            await CsvExport.DownloadAsync(JS, $"usuarios_{DateTime.Now:yyyyMMdd_HHmm}.csv", csv);
+
+            if (all.Count >= ExportRowCap)
+                Snackbar.Add($"Exportação limitada aos primeiros {ExportRowCap} resultados.", Severity.Warning);
+            else
+                Snackbar.Add($"{all.Count} usuário(s) exportado(s).", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro ao exportar: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha ao exportar: {ex.Message}", Severity.Error); }
+        finally { _exporting = false; }
+    }
+
+    private static Color TipoColor(string tipo) => tipo switch
+    {
+        "CLIENTE" => Color.Info,
+        "PRESTADOR" => Color.Secondary,
+        "AMBOS" => Color.Tertiary,
+        _ => Color.Default,
+    };
+
+    private static string TipoLabel(string tipo) => tipo switch
+    {
+        "CLIENTE" => "Cliente",
+        "PRESTADOR" => "Prestador",
+        "AMBOS" => "Cliente e prestador",
+        _ => tipo,
+    };
+
+    // Avatar com as iniciais na cor do tipo de usuário — ajuda a bater o olho na lista.
+    private static string AvatarStyle(UsuarioListItem u)
+    {
+        var rgbVar = u.TipoUsuario switch
+        {
+            "CLIENTE" => "--mud-palette-info-rgb",
+            "PRESTADOR" => "--mud-palette-secondary-rgb",
+            "AMBOS" => "--mud-palette-tertiary-rgb",
+            _ => "--mud-palette-primary-rgb",
+        };
+        return $"background: rgba(var({rgbVar}), 0.16); color: rgb(var({rgbVar}));";
+    }
+
+    private static string Initials(string nome)
+    {
+        var parts = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => "?",
+            1 => parts[0][..1].ToUpperInvariant(),
+            _ => (parts[0][..1] + parts[^1][..1]).ToUpperInvariant(),
+        };
+    }
+
+    private async Task OpenToggleDialogAsync(UsuarioListItem usuario)
+    {
+        var willActivate = !usuario.IsAtivo;
+        var actionLabel = willActivate ? "reativar" : "desativar";
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = willActivate
+                ? $"Confirma reativar a conta de {usuario.Nome} ({usuario.Email})? O usuário volta a poder acessar a plataforma."
+                : $"Confirma desativar a conta de {usuario.Nome} ({usuario.Email})? O usuário perde o acesso à plataforma até ser reativado.",
+            ["ButtonText"] = willActivate ? "Reativar" : "Desativar",
+            ["Color"] = willActivate ? Color.Success : Color.Error,
+            ["Icon"] = willActivate ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Block,
+        };
+
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>($"Confirmar: {actionLabel} conta", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled) return;
+
+        try
+        {
+            await UserAdminService.ActivateAsync(usuario.Id, willActivate);
+            usuario.IsAtivo = willActivate;
+            Snackbar.Add(
+                willActivate ? $"Conta de {usuario.Nome} reativada." : $"Conta de {usuario.Nome} desativada.",
+                willActivate ? Severity.Success : Severity.Info);
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add($"Erro: {ex.Message}", Severity.Error);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Falha de conexão: {ex.Message}", Severity.Error);
+        }
+    }
+}

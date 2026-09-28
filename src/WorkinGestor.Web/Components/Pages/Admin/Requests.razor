@@ -1,0 +1,382 @@
+@page "/admin/requests"
+@inject IRequestAdminService RequestService
+@inject ICategoryService CategoryService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject IJSRuntime JS
+
+<PageTitle>Solicitações · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <AdminBreadcrumb Current="Solicitações" />
+        <PageHeader Title="Solicitações"
+                    Subtitle="Funil de pedidos de serviço antes de virarem Ordem de Serviço — útil pra investigar por que um cliente não fechou negócio." />
+
+        <div class="list-panel">
+            <div class="list-toolbar">
+                <MudToggleGroup T="string" Value="@(_filter.Status ?? "todas")" ValueChanged="@OnStatusChangedAsync"
+                                Size="Size.Small" Color="Color.Primary" Outlined="true" CheckMark="false" Class="list-toggle">
+                    <MudToggleItem Value="@("todas")" Text="Todas" />
+                    @foreach (var s in Statuses)
+                    {
+                        <MudToggleItem Value="@s.Key" Text="@s.Plural" />
+                    }
+                </MudToggleGroup>
+
+                <MudSpacer />
+                @if (_items.Count > 0)
+                {
+                    var semProposta = _items.Count(NeedsAttention);
+                    <span class="rq-insight @(semProposta > 0 ? "rq-insight-warn" : "")">
+                        <MudIcon Icon="@(semProposta > 0 ? Icons.Material.Filled.MarkEmailUnread : Icons.Material.Filled.MarkEmailRead)" Size="Size.Small" />
+                        @if (semProposta > 0)
+                        {
+                            <span><strong>@semProposta</strong> aberta(s) sem nenhuma proposta nesta página</span>
+                        }
+                        else
+                        {
+                            <span>Todas as abertas desta página têm propostas</span>
+                        }
+                    </span>
+                }
+                <MudTooltip Text="Recarregar">
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
+                                   Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                                   OnClick="@(() => LoadAsync(reset: false))" aria-label="Recarregar" />
+                </MudTooltip>
+            </div>
+
+            @if (_error is not null)
+            {
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar solicitações: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               OnClick="@(() => LoadAsync(reset: false))">
+                        Tentar novamente
+                    </MudButton>
+                </div>
+            }
+            else if (_loading && !_loadedOnce)
+            {
+                <div class="list-skeleton">
+                    @for (var i = 0; i < 6; i++)
+                    {
+                        <div class="list-skeleton-row">
+                            <div style="flex: 2;"><MudSkeleton Width="55%" /><MudSkeleton Width="30%" /></div>
+                            <MudSkeleton Width="80px" />
+                            <MudSkeleton Width="70px" />
+                            <MudSkeleton Width="100px" Height="26px" />
+                            <MudSkeleton Width="40px" />
+                            <MudSkeleton Width="90px" />
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Breakpoint="Breakpoint.Sm"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary" Context="row"
+                          Class="list-table" RowClassFunc="@((r, _) => "list-row" + (r.Status == RequestStatuses.Cancelada ? " rq-row-muted" : ""))">
+                    <HeaderContent>
+                        <MudTh>Solicitação</MudTh>
+                        <MudTh>Cliente</MudTh>
+                        <MudTh>Urgência</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh Style="text-align:center;">Propostas</MudTh>
+                        <MudTh>Criada</MudTh>
+                        <MudTh Style="width: 56px;"><span class="sr-only">Ações</span></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Solicitação">
+                            <div class="rq-title">@(string.IsNullOrWhiteSpace(row.Titulo) ? "(sem título)" : row.Titulo)</div>
+                            <div class="rq-category">
+                                <MudIcon Icon="@Icons.Material.Outlined.Category" Style="font-size: 14px; vertical-align: -2px;" />
+                                @CategoryName(row.CategoriaId)
+                            </div>
+                        </MudTd>
+                        <MudTd DataLabel="Cliente"><CopyableText Value="@row.ClienteId" Label="ID do cliente" /></MudTd>
+                        <MudTd DataLabel="Urgência">
+                            @{ var urg = UrgenciaInfo(row.Urgencia); }
+                            <span class="rq-urgency" style="--urg-rgb: @urg.Rgb;">
+                                <span class="rq-urgency-bars" aria-hidden="true">
+                                    @for (var i = 1; i <= 3; i++)
+                                    {
+                                        <i class="@(i <= urg.Level ? "on" : "")"></i>
+                                    }
+                                </span>
+                                @urg.Label
+                            </span>
+                        </MudTd>
+                        <MudTd DataLabel="Status">
+                            @{ var st = StatusInfo(row.Status); }
+                            <MudChip T="string" Size="Size.Small" Color="@st.Color" Icon="@st.Icon" Class="my-0">@st.Label</MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Propostas" Style="text-align:center;">
+                            @if (NeedsAttention(row))
+                            {
+                                <MudTooltip Text="Aberta e sem nenhuma proposta — pode indicar categoria sem prestadores ou pedido pouco atrativo">
+                                    <span class="rq-count rq-count-zero">
+                                        <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Style="font-size: 14px;" /> 0
+                                    </span>
+                                </MudTooltip>
+                            }
+                            else
+                            {
+                                <span class="rq-count">@row.PropostasRecebidas</span>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Criada"><RelativeTime Value="@row.CriadoEm" /></MudTd>
+                        <MudTd DataLabel="Ações" Style="text-align:right;">
+                            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true"
+                                     AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight"
+                                     aria-label="@($"Ações para {row.Titulo}")">
+                                <MudMenuItem Icon="@Icons.Material.Outlined.Tag" OnClick="@(() => CopyAsync(row.Id, "ID da solicitação"))">
+                                    Copiar ID da solicitação
+                                </MudMenuItem>
+                                @if (!string.IsNullOrEmpty(row.ClienteId))
+                                {
+                                    <MudMenuItem Icon="@Icons.Material.Outlined.Person" OnClick="@(() => CopyAsync(row.ClienteId, "ID do cliente"))">
+                                        Copiar ID do cliente
+                                    </MudMenuItem>
+                                }
+                                @if (row.Status is RequestStatuses.Aberta or RequestStatuses.EmNegociacao)
+                                {
+                                    <MudDivider Class="my-1" />
+                                    <MudMenuItem Icon="@Icons.Material.Filled.Cancel" IconColor="Color.Error"
+                                                 OnClick="@(() => CancelAsync(row))">
+                                        <span style="color: var(--mud-palette-error);">Cancelar solicitação</span>
+                                    </MudMenuItem>
+                                }
+                            </MudMenu>
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <EmptyState Icon="@Icons.Material.Filled.RequestQuote"
+                                    Text="@(_filter.Status is null ? "Nenhuma solicitação criada ainda." : "Nenhuma solicitação nesta situação.")" />
+                    </NoRecordsContent>
+                </MudTable>
+
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit" PageSizeChanged="@OnPageSizeChangedAsync"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="solicitações"
+                               OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
+            }
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+<style>
+    .rq-insight {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.82rem;
+        color: var(--mud-palette-text-secondary);
+    }
+    .rq-insight .mud-icon-root { color: var(--mud-palette-success-darken); }
+    .rq-insight-warn .mud-icon-root { color: var(--mud-palette-warning-darken); }
+    .rq-insight strong { color: var(--mud-palette-text-primary); }
+
+    .rq-title { font-weight: 600; }
+    .rq-category { font-size: 0.78rem; color: var(--mud-palette-text-secondary); margin-top: 0.1rem; }
+    .rq-row-muted { opacity: 0.6; }
+
+    .rq-urgency {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        font-size: 0.82rem;
+        font-weight: 500;
+    }
+    .rq-urgency-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+    .rq-urgency-bars i {
+        display: block;
+        width: 4px;
+        border-radius: 1px;
+        background: var(--mud-palette-lines-default);
+    }
+    .rq-urgency-bars i:nth-child(1) { height: 5px; }
+    .rq-urgency-bars i:nth-child(2) { height: 8px; }
+    .rq-urgency-bars i:nth-child(3) { height: 12px; }
+    .rq-urgency-bars i.on { background: rgb(var(--urg-rgb)); }
+
+    .rq-count {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.2rem;
+        min-width: 28px;
+        padding: 1px 8px;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        background: rgba(var(--mud-palette-primary-rgb), 0.08);
+    }
+    .rq-count-zero {
+        background: rgba(var(--mud-palette-warning-rgb), 0.18);
+        color: var(--mud-palette-warning-darken);
+    }
+</style>
+
+@code {
+    private sealed record StatusDef(string Key, string Label, string Plural, Color Color, string Icon);
+
+    // Na ordem do funil: aberta → em negociação → fechada (virou OS), ou cancelada.
+    private static readonly StatusDef[] Statuses =
+    {
+        new(RequestStatuses.Aberta, "Aberta", "Abertas", Color.Info, Icons.Material.Filled.Campaign),
+        new(RequestStatuses.EmNegociacao, "Em negociação", "Em negociação", Color.Warning, Icons.Material.Filled.Forum),
+        new(RequestStatuses.Fechada, "Fechada", "Fechadas", Color.Success, Icons.Material.Filled.Handshake),
+        new(RequestStatuses.Cancelada, "Cancelada", "Canceladas", Color.Default, Icons.Material.Filled.Cancel),
+    };
+
+    private static StatusDef StatusInfo(string status) =>
+        Statuses.FirstOrDefault(s => s.Key == status)
+        ?? new(status, status, status, Color.Default, Icons.Material.Filled.HelpOutline);
+
+    private sealed record UrgenciaDef(string Label, int Level, string Rgb);
+
+    // Valores aceitos pelo backend: BAIXA, MEDIA, ALTA (CheckConstraint no modelo).
+    private static UrgenciaDef UrgenciaInfo(string? u) => u switch
+    {
+        "ALTA" => new("Alta", 3, "var(--mud-palette-error-rgb)"),
+        "MEDIA" => new("Média", 2, "var(--mud-palette-warning-rgb)"),
+        "BAIXA" => new("Baixa", 1, "var(--mud-palette-success-rgb)"),
+        _ => new(u ?? "—", 0, "var(--mud-palette-primary-rgb)"),
+    };
+
+    private static bool NeedsAttention(RequestListItem r) =>
+        r.Status == RequestStatuses.Aberta && r.PropostasRecebidas == 0;
+
+    private readonly RequestListFilter _filter = new() { Limit = 20 };
+    private List<RequestListItem> _items = new();
+    private Dictionary<string, string> _categoryNames = new();
+    private bool _loading, _hasMore, _loadedOnce;
+    private string? _error;
+    private int _loadVersion;
+    private readonly Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Categorias em paralelo com a lista; se falhar, a tela só mostra o ID no lugar do nome.
+        var categoriesTask = LoadCategoriesAsync();
+        await LoadAsync(reset: true);
+        await categoriesTask;
+    }
+
+    private async Task LoadCategoriesAsync()
+    {
+        try
+        {
+            var all = await CategoryService.ListAllAsync();
+            _categoryNames = all.ToDictionary(c => c.Id, c => c.Nome);
+        }
+        catch { /* nome da categoria é complementar — não bloqueia a tela */ }
+    }
+
+    private string CategoryName(string? id) =>
+        id is null ? "Sem categoria"
+        : _categoryNames.TryGetValue(id, out var nome) ? nome
+        : $"Categoria {id[..Math.Min(8, id.Length)]}…";
+
+    private async Task LoadAsync(bool reset)
+    {
+        // Descarta respostas antigas que cheguem depois de uma carga mais nova.
+        var version = ++_loadVersion;
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await RequestService.ListAsync(_filter);
+            if (version != _loadVersion) return;
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+            _loadedOnce = true;
+        }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
+    }
+
+    private Task OnStatusChangedAsync(string key)
+    {
+        _filter.Status = key == "todas" ? null : key;
+        return LoadAsync(reset: true);
+    }
+
+    private Task OnPageSizeChangedAsync(int value)
+    {
+        _filter.Limit = value;
+        return LoadAsync(reset: true);
+    }
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task CopyAsync(string value, string label)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", value);
+            Snackbar.Add($"{label} copiado.", Severity.Normal);
+        }
+        catch
+        {
+            Snackbar.Add("Não foi possível copiar automaticamente.", Severity.Warning);
+        }
+    }
+
+    private async Task CancelAsync(RequestListItem item)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = $"Confirma cancelar a solicitação \"{item.Titulo ?? item.Id}\"? " +
+                              "O cliente verá a solicitação como cancelada.",
+            ["ButtonText"] = "Cancelar solicitação",
+            ["Color"] = Color.Error,
+            ["Icon"] = Icons.Material.Filled.Cancel,
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar cancelamento", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled) return;
+
+        try
+        {
+            await RequestService.CancelAsync(item.Id);
+            item.Status = RequestStatuses.Cancelada;
+            Snackbar.Add("Solicitação cancelada.", Severity.Info);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+    }
+}

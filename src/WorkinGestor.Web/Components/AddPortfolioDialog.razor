@@ -1,0 +1,58 @@
+@namespace WorkinGestor.Web.Components
+
+<MudDialog>
+    <DialogContent>
+        <MudSelect T="string" @bind-Value="_tipo" Label="Tipo de mídia"
+                   Variant="Variant.Outlined" Required="true" Class="mb-3">
+            <MudSelectItem Value="@("FOTO")">Foto</MudSelectItem>
+            <MudSelectItem Value="@("VIDEO")">Vídeo</MudSelectItem>
+        </MudSelect>
+
+        <MudTextField @bind-Value="_url" Label="URL da mídia"
+                      Variant="Variant.Outlined"
+                      Placeholder="https://..."
+                      MaxLength="500"
+                      Immediate="true"
+                      Required="true"
+                      Error="@(_attempted && !IsValidUrl(_url))"
+                      ErrorText="Informe uma URL válida (http:// ou https://)."
+                      Class="mb-3" />
+
+        <MudTextField @bind-Value="_descricao" Label="Descrição (opcional)"
+                      Variant="Variant.Outlined"
+                      Lines="2"
+                      MaxLength="300" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Confirm">
+            Adicionar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    public record Result(string Tipo, string Url, string? Descricao);
+
+    private string _tipo = "FOTO";
+    private string _url = string.Empty;
+    private string _descricao = string.Empty;
+    private bool _attempted;
+
+    private static bool IsValidUrl(string s) =>
+        Uri.TryCreate(s, UriKind.Absolute, out var u) && (u.Scheme == "http" || u.Scheme == "https");
+
+    private void Confirm()
+    {
+        _attempted = true;
+        if (!IsValidUrl(_url) || string.IsNullOrEmpty(_tipo)) return;
+
+        MudDialog.Close(DialogResult.Ok(new Result(
+            _tipo, _url.Trim(),
+            string.IsNullOrWhiteSpace(_descricao) ? null : _descricao.Trim())));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

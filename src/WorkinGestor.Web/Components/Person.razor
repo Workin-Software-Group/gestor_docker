@@ -1,0 +1,42 @@
+@namespace WorkinGestor.Web.Components
+
+@* Avatar (foto ou iniciais) + nome de um participante de avaliação. *@
+@if (Value is null)
+{
+    <span class="rv-person" style="color: var(--mud-palette-text-secondary);">Usuário removido</span>
+}
+else
+{
+    <MudTooltip Text="@($"ID: {Value.Id}")">
+        <span class="rv-person">
+            <span class="rv-person-avatar">
+                @if (!string.IsNullOrWhiteSpace(Value.FotoPerfil) && !_photoFailed)
+                {
+                    <img src="@Value.FotoPerfil" alt="" @onerror="@(() => _photoFailed = true)" />
+                }
+                else
+                {
+                    @Initials(Value.Nome)
+                }
+            </span>
+            @Value.Nome
+        </span>
+    </MudTooltip>
+}
+
+@code {
+    [Parameter, EditorRequired] public ReviewPerson? Value { get; set; }
+
+    private bool _photoFailed;
+
+    private static string Initials(string nome)
+    {
+        var parts = (nome ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => "?",
+            1 => parts[0][..1].ToUpperInvariant(),
+            _ => (parts[0][..1] + parts[^1][..1]).ToUpperInvariant(),
+        };
+    }
+}

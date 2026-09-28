@@ -1,0 +1,19 @@
+@page "/"
+@using WorkinGestor.Web.Components.Pages.Admin
+
+<PageTitle>Dashboard · Workin Gestor</PageTitle>
+
+<AuthorizeView>
+    <Authorized Context="auth">
+        @if (auth.User.IsInRole("Admin"))
+        {
+            <AdminDashboard />
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Warning">
+                Sua conta não tem permissão para acessar este painel.
+            </MudAlert>
+        }
+    </Authorized>
+</AuthorizeView>

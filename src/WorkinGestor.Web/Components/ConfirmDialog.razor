@@ -1,0 +1,55 @@
+@namespace WorkinGestor.Web.Components
+
+<MudDialog>
+    <DialogContent>
+        <div class="confirm-body">
+            <div class="confirm-icon" style="background:@_iconBg; color:@_iconFg;">
+                <MudIcon Icon="@Icon" />
+            </div>
+            <MudText Class="confirm-text">@ContentText</MudText>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="@Color" Variant="Variant.Filled" OnClick="Confirm">@ButtonText</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .confirm-body { display: flex; align-items: flex-start; gap: 0.9rem; }
+    .confirm-icon {
+        flex-shrink: 0;
+        width: 40px; height: 40px;
+        border-radius: 10px;
+        display: flex; align-items: center; justify-content: center;
+    }
+    .confirm-text { padding-top: 0.35rem; }
+</style>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string ContentText { get; set; } = "Confirma esta ação?";
+    [Parameter] public string ButtonText { get; set; } = "Confirmar";
+    [Parameter] public Color Color { get; set; } = Color.Primary;
+    [Parameter] public string Icon { get; set; } = MudBlazor.Icons.Material.Filled.HelpOutline;
+
+    private string _iconBg = string.Empty;
+    private string _iconFg = string.Empty;
+
+    protected override void OnParametersSet()
+    {
+        var rgbVar = Color switch
+        {
+            Color.Error => "--mud-palette-error-rgb",
+            Color.Success => "--mud-palette-success-rgb",
+            Color.Warning => "--mud-palette-warning-rgb",
+            _ => "--mud-palette-primary-rgb",
+        };
+        _iconBg = $"rgba(var({rgbVar}), 0.14)";
+        _iconFg = $"rgb(var({rgbVar}))";
+    }
+
+    private void Confirm() => MudDialog.Close(DialogResult.Ok(true));
+    private void Cancel() => MudDialog.Cancel();
+}

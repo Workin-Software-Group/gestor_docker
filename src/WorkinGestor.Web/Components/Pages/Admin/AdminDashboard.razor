@@ -1,0 +1,571 @@
+@namespace WorkinGestor.Web.Components.Pages.Admin
+@implements IDisposable
+@inject IMetricsService MetricsService
+@inject IReviewAdminService ReviewService
+
+<div class="dash-header">
+    <div>
+        <span class="dash-eyebrow">@_today</span>
+        <h1 class="dash-title">@Greeting@(_firstName is null ? "" : $", {_firstName}")</h1>
+        <p class="dash-subtitle">Como a plataforma está indo nos últimos 30 dias.</p>
+    </div>
+    @if (_metrics is not null)
+    {
+        <div class="dash-refresh">
+            <span class="dash-updated">Atualizado @UpdatedAgo</span>
+            <MudTooltip Text="Atualizar dados">
+                <MudIconButton Icon="@Icons.Material.Filled.Refresh" Variant="Variant.Outlined" Size="Size.Small"
+                               Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                               OnClick="@LoadAsync" aria-label="Atualizar dados" />
+            </MudTooltip>
+        </div>
+    }
+</div>
+
+@if (_metrics is null && _loading)
+{
+    @* Esqueleto no formato final da tela: evita o "pulo" do conteúdo quando os dados chegam. *@
+    <div class="kpi-grid">
+        @for (var i = 0; i < 6; i++)
+        {
+            <div class="kpi-skeleton">
+                <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="48px" Height="48px" Class="rounded-lg" />
+                <div style="flex:1;">
+                    <MudSkeleton Width="60%" />
+                    <MudSkeleton Width="40%" Height="32px" />
+                </div>
+            </div>
+        }
+    </div>
+    <div class="dash-row">
+        <div class="wg-card"><MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="340px" Class="rounded-lg" /></div>
+        <div class="wg-card"><MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="340px" Class="rounded-lg" /></div>
+    </div>
+}
+else if (_metrics is null && _error is not null)
+{
+    <div class="wg-card dash-error">
+        <MudIcon Icon="@Icons.Material.Filled.CloudOff" Size="Size.Large" Color="Color.Error" />
+        <h2 class="wg-card-title">Não foi possível carregar as métricas</h2>
+        <p class="wg-card-caption">@_error</p>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh"
+                   OnClick="@LoadAsync">
+            Tentar novamente
+        </MudButton>
+    </div>
+}
+else if (_metrics is not null)
+{
+    @if (_error is not null)
+    {
+        @* Falha num refresh: mantém os dados anteriores na tela e só avisa. *@
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-4" ShowCloseIcon="true"
+                  CloseIconClicked="@(() => _error = null)">
+            Não foi possível atualizar agora (@_error). Exibindo os últimos dados carregados.
+        </MudAlert>
+    }
+
+    <div class="kpi-grid wg-stagger">
+        <KpiCard Title="Usuários Ativos"
+                 Value="@_metrics.UsuariosAtivos.ToString("N0", PtBr)"
+                 Icon="@Icons.Material.Filled.People"
+                 Color="Color.Primary"
+                 Caption="Contas ativas na plataforma"
+                 Href="/admin/users" />
+        <KpiCard Title="OS no Mês"
+                 Value="@_metrics.OrdensUltimoMes.ToString("N0", PtBr)"
+                 Icon="@Icons.Material.Filled.Assignment"
+                 Color="Color.Info"
+                 Caption="Criadas nos últimos 30 dias"
+                 Href="/admin/orders" />
+        <KpiCard Title="Volume no Mês"
+                 Value="@_metrics.VolumeFinanceiroMes.ToString("C", PtBr)"
+                 Icon="@Icons.Material.Filled.AttachMoney"
+                 Color="Color.Success"
+                 Caption="Movimentado nos últimos 30 dias"
+                 Href="/admin/transactions" />
+        <KpiCard Title="Taxa de Conclusão"
+                 Value="@($"{_metrics.TaxaConclusao.ToString("0.0", PtBr)}%")"
+                 Icon="@Icons.Material.Filled.CheckCircle"
+                 Color="Color.Tertiary"
+                 Caption="OS finalizadas com sucesso"
+                 Href="/admin/orders" />
+        <KpiCard Title="Disputas Abertas"
+                 Value="@_metrics.DisputasAbertas.ToString("N0", PtBr)"
+                 Icon="@Icons.Material.Filled.Gavel"
+                 Color="@(_metrics.DisputasAbertas > 0 ? Color.Warning : Color.Default)"
+                 Caption="@(_metrics.DisputasAbertas > 0 ? "Aguardando mediação" : "Nenhuma pendente")"
+                 Highlight="@(_metrics.DisputasAbertas > 0)"
+                 Href="/admin/disputes" />
+        <KpiCard Title="KYC Pendentes"
+                 Value="@_metrics.KycPendentes.ToString("N0", PtBr)"
+                 Icon="@Icons.Material.Filled.VerifiedUser"
+                 Color="@(_metrics.KycPendentes > 0 ? Color.Warning : Color.Default)"
+                 Caption="@(_metrics.KycPendentes > 0 ? "Aguardando análise" : "Nenhuma pendente")"
+                 Highlight="@(_metrics.KycPendentes > 0)"
+                 Href="/admin/kyc" />
+        @if (_reviews is not null)
+        {
+            <KpiCard Title="Avaliação Média"
+                     Value="@(_reviews.Media is null ? "—" : $"{_reviews.Media.Value.ToString("0.0", PtBr)} ★")"
+                     Icon="@Icons.Material.Filled.StarRate"
+                     Color="@(_reviews.Negativas > 0 ? Color.Warning : Color.Success)"
+                     Caption="@ReviewsCaption"
+                     Highlight="@(_reviews.Negativas > 0)"
+                     Href="@(_reviews.Negativas > 0 ? "/admin/avaliacoes?filtro=negativas" : "/admin/avaliacoes")" />
+        }
+    </div>
+
+    <div class="dash-row">
+        <section class="wg-card">
+            <div class="dash-chart-head">
+                <div>
+                    <h2 class="wg-card-title">Ordens de serviço por semana</h2>
+                    <span class="wg-card-caption">
+                        Últimas @_metrics.OsPorSemana.Count semanas@(_lastWeekIncomplete ? " · a última ainda está em andamento" : "")
+                    </span>
+                </div>
+                @if (_metrics.OsPorSemana.Count > 0)
+                {
+                    <MudToggleGroup T="ChartType" @bind-Value="_chartType" Size="Size.Small" Color="Color.Primary"
+                                    Outlined="true" CheckMark="false">
+                        <MudToggleItem Value="ChartType.Line" UnselectedIcon="@Icons.Material.Filled.ShowChart"
+                                       SelectedIcon="@Icons.Material.Filled.ShowChart" Text="Linha" />
+                        <MudToggleItem Value="ChartType.Bar" UnselectedIcon="@Icons.Material.Filled.BarChart"
+                                       SelectedIcon="@Icons.Material.Filled.BarChart" Text="Barras" />
+                    </MudToggleGroup>
+                }
+            </div>
+
+            @if (_metrics.OsPorSemana.Count > 0)
+            {
+                <div class="dash-stats">
+                    <div class="dash-stat">
+                        <span class="dash-stat-label">Total no período</span>
+                        <span class="dash-stat-value">@_total.ToString("N0", PtBr)</span>
+                    </div>
+                    <div class="dash-stat" title="@(_lastWeekIncomplete ? "Calculada só com semanas completas" : null)">
+                        <span class="dash-stat-label">Média semanal</span>
+                        <span class="dash-stat-value">@_average.ToString("N1", PtBr)</span>
+                    </div>
+                    <div class="dash-stat">
+                        <span class="dash-stat-label">Pico</span>
+                        <span class="dash-stat-value">
+                            @_peak.Quantidade.ToString("N0", PtBr)
+                            <small>em @_peak.Semana.ToString("dd/MM")</small>
+                        </span>
+                    </div>
+                    @if (_trend is not null)
+                    {
+                        <div class="dash-stat" title="Semana completa mais recente comparada com a anterior">
+                            <span class="dash-stat-label">Última semana completa</span>
+                            <span class="dash-stat-value dash-trend @TrendClass">
+                                <MudIcon Icon="@TrendIcon" Size="Size.Small" />
+                                @TrendText
+                            </span>
+                        </div>
+                    }
+                </div>
+
+                <MudChart ChartType="@_chartType" ChartSeries="@_series" ChartLabels="@_labels"
+                          ChartOptions="@ChartOpts" Width="100%" Height="280px" />
+            }
+            else
+            {
+                <EmptyState Icon="@Icons.Material.Filled.ShowChart" Text="Sem ordens de serviço no período." />
+            }
+        </section>
+
+        <aside class="wg-card dash-side">
+            <h2 class="wg-card-title">Pendências</h2>
+            <span class="wg-card-caption">O que precisa da sua atenção agora</span>
+
+            @if (_metrics.DisputasAbertas == 0 && _metrics.KycPendentes == 0 && NegativeReviews == 0)
+            {
+                <div class="dash-allclear">
+                    <MudIcon Icon="@Icons.Material.Filled.TaskAlt" Color="Color.Success" Size="Size.Large" />
+                    <strong>Tudo em dia</strong>
+                    <span>Nenhuma disputa, verificação ou avaliação negativa aguardando.</span>
+                </div>
+            }
+            else
+            {
+                <div class="dash-todo">
+                    @if (_metrics.DisputasAbertas > 0)
+                    {
+                        <a class="dash-todo-item" href="/admin/disputes">
+                            <span class="dash-todo-icon"><MudIcon Icon="@Icons.Material.Filled.Gavel" Size="Size.Small" /></span>
+                            <span class="dash-todo-text">
+                                <strong>@Plural(_metrics.DisputasAbertas, "disputa aberta", "disputas abertas")</strong>
+                                <span>Mediar entre cliente e prestador</span>
+                            </span>
+                            <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" Class="dash-todo-chevron" />
+                        </a>
+                    }
+                    @if (_metrics.KycPendentes > 0)
+                    {
+                        <a class="dash-todo-item" href="/admin/kyc">
+                            <span class="dash-todo-icon"><MudIcon Icon="@Icons.Material.Filled.VerifiedUser" Size="Size.Small" /></span>
+                            <span class="dash-todo-text">
+                                <strong>@Plural(_metrics.KycPendentes, "verificação pendente", "verificações pendentes")</strong>
+                                <span>Conferir documentos e selfie</span>
+                            </span>
+                            <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" Class="dash-todo-chevron" />
+                        </a>
+                    }
+                    @if (NegativeReviews > 0)
+                    {
+                        <a class="dash-todo-item" href="/admin/avaliacoes?filtro=negativas">
+                            <span class="dash-todo-icon"><MudIcon Icon="@Icons.Material.Filled.StarHalf" Size="Size.Small" /></span>
+                            <span class="dash-todo-text">
+                                <strong>@Plural(NegativeReviews, "avaliação negativa", "avaliações negativas")</strong>
+                                <span>Notas 1–2★: ver o que deu errado</span>
+                            </span>
+                            <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" Class="dash-todo-chevron" />
+                        </a>
+                    }
+                </div>
+            }
+
+            <h3 class="dash-side-subtitle">Atalhos</h3>
+            <div class="dash-shortcuts">
+                <MudButton Href="/admin/withdrawals" Variant="Variant.Text" Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.AccountBalance" FullWidth="true" Class="dash-shortcut">
+                    Processar saques
+                </MudButton>
+                <MudButton Href="/admin/users" Variant="Variant.Text" Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.PersonSearch" FullWidth="true" Class="dash-shortcut">
+                    Buscar usuário
+                </MudButton>
+                <MudButton Href="/admin/auditoria" Variant="Variant.Text" Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.History" FullWidth="true" Class="dash-shortcut">
+                    Ver auditoria
+                </MudButton>
+            </div>
+        </aside>
+    </div>
+}
+
+<style>
+    .dash-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: 1.75rem;
+    }
+    .dash-eyebrow {
+        display: block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--mud-palette-primary);
+        margin-bottom: 0.4rem;
+    }
+    .dash-title {
+        font-size: 1.85rem;
+        font-weight: 800;
+        margin: 0 0 0.3rem;
+        color: var(--mud-palette-text-primary);
+    }
+    .dash-subtitle {
+        margin: 0;
+        color: var(--mud-palette-text-secondary);
+        font-size: 0.92rem;
+    }
+    .dash-refresh { display: flex; align-items: center; gap: 0.6rem; }
+    .dash-updated { font-size: 0.8rem; color: var(--mud-palette-text-secondary); }
+
+    .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 1.1rem;
+        margin-bottom: 1.25rem;
+    }
+    .kpi-skeleton {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        background: var(--mud-palette-surface);
+        border: 1px solid var(--mud-palette-lines-default);
+        border-radius: 14px;
+        padding: 1.25rem 1.35rem;
+    }
+
+    .dash-row {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+        gap: 1.1rem;
+        align-items: start;
+    }
+    @@media (max-width: 1100px) {
+        .dash-row { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    .dash-error {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 0.5rem;
+        padding: 3rem 1.5rem;
+    }
+    .dash-error p { margin: 0 0 0.75rem; }
+
+    .dash-chart-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.75rem;
+        margin-bottom: 1.1rem;
+    }
+
+    .dash-stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 0.75rem;
+        padding: 0.9rem 1rem;
+        margin-bottom: 1rem;
+        border-radius: 10px;
+        background: rgba(var(--mud-palette-primary-rgb), 0.05);
+    }
+    .dash-stat { display: flex; flex-direction: column; gap: 0.15rem; }
+    .dash-stat-label {
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+    }
+    .dash-stat-value {
+        font-size: 1.15rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: var(--mud-palette-text-primary);
+    }
+    .dash-stat-value small { font-size: 0.75rem; font-weight: 500; color: var(--mud-palette-text-secondary); }
+    .dash-trend { display: inline-flex; align-items: center; gap: 0.2rem; }
+    .dash-trend-up { color: var(--mud-palette-success-darken); }
+    .dash-trend-down { color: var(--mud-palette-error); }
+    .dash-trend-flat { color: var(--mud-palette-text-secondary); }
+
+    .dash-side { display: flex; flex-direction: column; }
+    .dash-side-subtitle {
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mud-palette-text-secondary);
+        margin: 1.5rem 0 0.4rem;
+    }
+
+    .dash-allclear {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 0.3rem;
+        margin-top: 1rem;
+        padding: 1.5rem 1rem;
+        border-radius: 12px;
+        border: 1px dashed rgba(var(--mud-palette-success-rgb), 0.45);
+        background: rgba(var(--mud-palette-success-rgb), 0.06);
+    }
+    .dash-allclear span { font-size: 0.82rem; color: var(--mud-palette-text-secondary); }
+
+    .dash-todo { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; }
+    .dash-todo-item {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.75rem 0.85rem;
+        border-radius: 12px;
+        border: 1px solid var(--mud-palette-lines-default);
+        color: inherit;
+        text-decoration: none;
+        transition: border-color .15s ease, background-color .15s ease;
+    }
+    .dash-todo-item:hover {
+        border-color: rgba(var(--mud-palette-warning-rgb), 0.6);
+        background: rgba(var(--mud-palette-warning-rgb), 0.06);
+    }
+    .dash-todo-icon {
+        flex-shrink: 0;
+        width: 36px; height: 36px;
+        border-radius: 10px;
+        display: flex; align-items: center; justify-content: center;
+        background: rgba(var(--mud-palette-warning-rgb), 0.16);
+        color: var(--mud-palette-warning-darken);
+    }
+    .dash-todo-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+    .dash-todo-text strong { font-size: 0.88rem; }
+    .dash-todo-text span { font-size: 0.78rem; color: var(--mud-palette-text-secondary); }
+    .dash-todo-chevron { color: var(--mud-palette-text-secondary); transition: transform .15s ease; }
+    .dash-todo-item:hover .dash-todo-chevron { transform: translateX(3px); }
+
+    .dash-shortcuts { display: flex; flex-direction: column; gap: 0.15rem; }
+    .dash-shortcut { justify-content: flex-start; text-transform: none; font-weight: 500; }
+</style>
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+    [CascadingParameter(Name = "IsDarkMode")] private bool IsDarkMode { get; set; }
+
+    private DashboardMetrics? _metrics;
+    private bool _loading = true;
+    private string? _error;
+    private DateTime? _loadedAt;
+    private string? _firstName;
+    private readonly string _today = DateTime.Now.ToString("dddd, d 'de' MMMM", PtBr);
+
+    private ChartType _chartType = ChartType.Line;
+    private List<ChartSeries<double>> _series = new();
+    private string[] _labels = Array.Empty<string>();
+    private int _total;
+    private double _average;
+    private WeeklyCount _peak = new();
+    private double? _trend;
+    private bool _lastWeekIncomplete;
+    private ReviewSummary? _reviews;
+
+    // Reescreve o "atualizado há X" periodicamente sem refazer a chamada à API.
+    private System.Threading.Timer? _ticker;
+
+    // Cor explícita: sem isso o MudChart usa a paleta default dele, com contraste ruim. O roxo
+    // da marca some no fundo escuro, então no modo escuro usamos o primário da paleta dark.
+    private ChartOptions ChartOpts => new()
+    {
+        ChartPalette = new[] { IsDarkMode ? "#C084FC" : "#7B1FA2" },
+    };
+
+    // Ternários em vez de "switch { < 12 => ... }": o parser do Razor lê o "<" como início de tag.
+    private static string Greeting =>
+        DateTime.Now.Hour >= 18 ? "Boa noite" : DateTime.Now.Hour >= 12 ? "Boa tarde" : "Bom dia";
+
+    private string UpdatedAgo
+    {
+        get
+        {
+            if (_loadedAt is null) return "";
+            var diff = DateTime.Now - _loadedAt.Value;
+            if (diff.TotalMinutes < 1) return "agora mesmo";
+            if (diff.TotalMinutes < 60) return $"há {(int)diff.TotalMinutes} min";
+            return $"às {_loadedAt.Value:HH:mm}";
+        }
+    }
+
+    private int TrendSign => _trend is null ? 0 : Math.Sign(_trend.Value);
+
+    private string TrendClass => TrendSign switch
+    {
+        1 => "dash-trend-up",
+        -1 => "dash-trend-down",
+        _ => "dash-trend-flat",
+    };
+
+    private string TrendIcon => TrendSign switch
+    {
+        1 => Icons.Material.Filled.TrendingUp,
+        -1 => Icons.Material.Filled.TrendingDown,
+        _ => Icons.Material.Filled.TrendingFlat,
+    };
+
+    private string TrendText => _trend is null ? "" : $"{(_trend > 0 ? "+" : "")}{_trend.Value.ToString("0", PtBr)}%";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthState is not null)
+        {
+            var name = (await AuthState).User.Identity?.Name;
+            // Identity.Name pode ser o e-mail; nesse caso não dá pra extrair um primeiro nome.
+            if (!string.IsNullOrWhiteSpace(name) && !name.Contains('@'))
+                _firstName = name.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+        }
+
+        _ticker = new System.Threading.Timer(_ => InvokeAsync(StateHasChanged), null,
+            TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        // Resumo de avaliações em paralelo; é complementar — se falhar, o card simplesmente não aparece.
+        var reviewsTask = LoadReviewsAsync();
+        try
+        {
+            _metrics = await MetricsService.GetDashboardAsync();
+            await reviewsTask;
+            _loadedAt = DateTime.Now;
+            BuildChartData();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Falha de conexão: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void BuildChartData()
+    {
+        if (_metrics is null) return;
+        var weeks = _metrics.OsPorSemana.OrderBy(w => w.Semana).ToList();
+
+        _labels = weeks.Select(w => w.Semana.ToString("dd/MM")).ToArray();
+        _series = new List<ChartSeries<double>>
+        {
+            new ChartSeries<double>
+            {
+                Name = "Ordens de serviço",
+                Data = weeks.Select(w => (double)w.Quantidade).ToArray(),
+            },
+        };
+
+        _total = weeks.Sum(w => w.Quantidade);
+        _peak = weeks.Count > 0 ? weeks.MaxBy(w => w.Quantidade)! : new WeeklyCount();
+
+        // A API inclui a semana atual (ainda em andamento) como último ponto. Comparar ou tirar
+        // média com ela fazia toda segunda-feira parecer uma queda brusca — usamos só as completas.
+        _lastWeekIncomplete = weeks.Count > 0 && weeks[^1].Semana.Date.AddDays(7) > DateTime.Today;
+        var complete = _lastWeekIncomplete ? weeks.Take(weeks.Count - 1).ToList() : weeks;
+
+        _average = complete.Count > 0 ? complete.Average(w => w.Quantidade) : 0;
+
+        // Variação da última semana completa sobre a anterior. Sem base (anterior = 0) não há percentual honesto.
+        _trend = null;
+        if (complete.Count >= 2 && complete[^2].Quantidade > 0)
+            _trend = (complete[^1].Quantidade - complete[^2].Quantidade) * 100.0 / complete[^2].Quantidade;
+    }
+
+    private async Task LoadReviewsAsync()
+    {
+        try { _reviews = await ReviewService.GetSummaryAsync(); }
+        catch { /* mantém o último resumo carregado (ou nenhum) */ }
+    }
+
+    private int NegativeReviews => _reviews?.Negativas ?? 0;
+
+    private string ReviewsCaption => _reviews is null ? ""
+        : _reviews.Total == 0 ? "Nenhuma avaliação ainda"
+        : _reviews.Negativas > 0 ? Plural(_reviews.Negativas, "negativa (1–2★)", "negativas (1–2★)")
+        : $"{Plural(_reviews.Total, "avaliação", "avaliações")} · nenhuma negativa";
+
+    private static string Plural(int n, string singular, string plural) =>
+        $"{n.ToString("N0", PtBr)} {(n == 1 ? singular : plural)}";
+
+    public void Dispose() => _ticker?.Dispose();
+}

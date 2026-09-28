@@ -1,0 +1,21 @@
+@namespace WorkinGestor.Web.Components
+
+<div class="page-header">
+    <h1 class="page-title">@Title</h1>
+    @if (!string.IsNullOrWhiteSpace(Subtitle))
+    {
+        <p class="page-subtitle">@Subtitle</p>
+    }
+    @if (ChildContent is not null)
+    {
+        <div class="page-header-actions">@ChildContent</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Subtitle { get; set; }
+
+    /// <summary>Ações opcionais (ex.: um botão) que aparecem ao lado do título.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

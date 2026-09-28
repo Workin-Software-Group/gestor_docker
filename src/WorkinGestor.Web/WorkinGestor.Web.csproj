@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>WorkinGestor.Web</RootNamespace>
+    <!-- CS8669: avisos sobre anotações de nullability em código GERADO pelo Razor.
+         Não temos como corrigir (não escrevemos esse código), e poluem o build. -->
+    <NoWarn>$(NoWarn);CS8669</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MudBlazor" Version="9.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WorkinGestor.Application\WorkinGestor.Application.csproj" />
+    <ProjectReference Include="..\WorkinGestor.Infrastructure\WorkinGestor.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

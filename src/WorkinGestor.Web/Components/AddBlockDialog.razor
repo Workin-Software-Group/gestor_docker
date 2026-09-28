@@ -1,0 +1,59 @@
+@namespace WorkinGestor.Web.Components
+
+<MudDialog>
+    <DialogContent>
+        <MudDatePicker @bind-Date="_dataInicio" Label="Data de início" Variant="Variant.Outlined" Class="mb-3" Required="true" />
+        <MudTimePicker @bind-Time="_horaInicio" Label="Hora de início" Variant="Variant.Outlined" Class="mb-3" />
+
+        <MudDatePicker @bind-Date="_dataFim" Label="Data de fim" Variant="Variant.Outlined" Class="mb-3" Required="true" />
+        <MudTimePicker @bind-Time="_horaFim" Label="Hora de fim" Variant="Variant.Outlined" Class="mb-3" />
+
+        <MudTextField @bind-Value="_motivo" Label="Motivo (opcional)"
+                      Variant="Variant.Outlined" MaxLength="200" />
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Confirm">Adicionar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    public record Result(DateTime Inicio, DateTime Fim, string? Motivo);
+
+    private DateTime? _dataInicio = DateTime.Today;
+    private TimeSpan? _horaInicio = new TimeSpan(8, 0, 0);
+    private DateTime? _dataFim = DateTime.Today;
+    private TimeSpan? _horaFim = new TimeSpan(18, 0, 0);
+    private string _motivo = string.Empty;
+    private string? _error;
+
+    private void Confirm()
+    {
+        _error = null;
+        if (_dataInicio is null || _dataFim is null)
+        {
+            _error = "Informe as duas datas."; return;
+        }
+
+        var inicio = _dataInicio.Value.Date + (_horaInicio ?? TimeSpan.Zero);
+        var fim = _dataFim.Value.Date + (_horaFim ?? TimeSpan.Zero);
+
+        if (fim <= inicio)
+        {
+            _error = "A data/hora de fim precisa ser depois da de início."; return;
+        }
+
+        MudDialog.Close(DialogResult.Ok(new Result(
+            inicio, fim,
+            string.IsNullOrWhiteSpace(_motivo) ? null : _motivo.Trim())));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

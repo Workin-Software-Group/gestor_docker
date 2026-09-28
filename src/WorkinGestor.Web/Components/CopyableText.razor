@@ -1,0 +1,82 @@
+@namespace WorkinGestor.Web.Components
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+
+@* Texto (normalmente um ID/UUID) que copia o valor completo pra área de transferência ao
+   clicar. Exibido truncado pra não estourar a tabela; o valor inteiro aparece no tooltip. *@
+@if (string.IsNullOrEmpty(Value))
+{
+    <span class="copyable-empty">—</span>
+}
+else
+{
+    <MudTooltip Text="@(_copied ? "Copiado!" : $"{Value} · clique para copiar")" Placement="Placement.Top">
+        <button type="button" class="copyable @(Mono ? "copyable-mono" : "")" @onclick="CopyAsync"
+                @onclick:stopPropagation="true" aria-label="@($"Copiar {Value}")">
+            <span class="copyable-text">@Display</span>
+            <MudIcon Icon="@(_copied ? Icons.Material.Filled.Check : Icons.Material.Outlined.ContentCopy)"
+                     Class="copyable-icon" Style="font-size: 0.95em;" />
+        </button>
+    </MudTooltip>
+}
+
+<style>
+    .copyable {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        max-width: 100%;
+        padding: 1px 6px;
+        margin: 0 -6px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        transition: background-color .12s ease;
+    }
+    .copyable:hover { background: rgba(var(--mud-palette-primary-rgb), 0.08); }
+    .copyable-mono { font-family: 'Consolas', 'Monaco', monospace; font-size: 0.82em; }
+    .copyable-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .copyable-icon { opacity: 0; color: var(--mud-palette-text-secondary); transition: opacity .12s ease; }
+    .copyable:hover .copyable-icon,
+    .copyable:focus-visible .copyable-icon { opacity: 1; }
+    .copyable-empty { color: var(--mud-palette-text-secondary); }
+</style>
+
+@code {
+    [Parameter, EditorRequired] public string? Value { get; set; }
+
+    /// <summary>Quantos caracteres exibir antes do "…". 0 = exibe inteiro.</summary>
+    [Parameter] public int MaxLength { get; set; } = 8;
+
+    /// <summary>Fonte monoespaçada — padrão pra IDs.</summary>
+    [Parameter] public bool Mono { get; set; } = true;
+
+    /// <summary>Se definido, mostra um snackbar com essa descrição ao copiar (ex.: "E-mail").</summary>
+    [Parameter] public string? Label { get; set; }
+
+    private bool _copied;
+
+    private string Display =>
+        MaxLength > 0 && Value!.Length > MaxLength ? Value[..MaxLength] + "…" : Value!;
+
+    private async Task CopyAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", Value);
+            if (Label is not null) Snackbar.Add($"{Label} copiado.", Severity.Normal);
+            _copied = true;
+            StateHasChanged();
+            await Task.Delay(1500);
+            _copied = false;
+        }
+        catch
+        {
+            // Clipboard API exige contexto seguro (https/localhost) e permissão do navegador.
+            Snackbar.Add("Não foi possível copiar automaticamente.", Severity.Warning);
+        }
+    }
+}

@@ -1,0 +1,16 @@
+@namespace WorkinGestor.Web.Components
+
+@* Nota de 0 a 5 em estrelas; aceita fração (ex.: média 4,4 → 4 cheias + meia). *@
+<span class="rv-stars" role="img" aria-label="@($"{Value.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))} de 5 estrelas")">
+    @for (var i = 1; i <= 5; i++)
+    {
+        var icon = Value >= i ? Icons.Material.Filled.Star
+                 : Value >= i - 0.5 ? Icons.Material.Filled.StarHalf
+                 : Icons.Material.Filled.StarBorder;
+        <MudIcon Icon="@icon" Class="@(Value >= i - 0.5 ? null : "rv-stars-empty")" />
+    }
+</span>
+
+@code {
+    [Parameter] public double Value { get; set; }
+}
