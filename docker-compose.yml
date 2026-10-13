@@ -1,0 +1,20 @@
+services:
+  gestor:
+    build: .
+    image: workin-gestor:latest
+    container_name: workin_gestor
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # URL da API vista de DENTRO do container.
+      # No servidor, se a API estiver no mesmo compose/rede, use http://api:8000/api/v1
+      - WorkinApi__BaseUrl=${WORKIN_API_URL:-http://host.docker.internal:8000/api/v1}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Mantém as chaves de sessão entre restarts (senão todo mundo é deslogado a cada deploy)
+      - gestor_keys:/home/app/.aspnet/DataProtection-Keys
+
+volumes:
+  gestor_keys:

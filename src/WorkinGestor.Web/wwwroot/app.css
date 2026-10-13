@@ -125,8 +125,27 @@ button:focus-visible,
 }
 .mud-table-container { border-radius: var(--mud-default-borderradius); }
 
+/* ---------- logo da marca ----------
+   O PNG entra como máscara, então a logo assume a cor do texto ao redor (currentColor) e
+   funciona tanto sobre o roxo do AppBar quanto nos modos claro/escuro. O tamanho segue o
+   font-size. A variante -bold tem o traço engrossado pra não sumir em tamanhos pequenos. */
+.brand-logo {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 1em;
+    height: 1em;
+    background-color: currentColor;
+    -webkit-mask: url(img/workin-logo-bold.png) center / contain no-repeat;
+    mask: url(img/workin-logo-bold.png) center / contain no-repeat;
+}
+.brand-logo-fine {
+    -webkit-mask-image: url(img/workin-logo.png);
+    mask-image: url(img/workin-logo.png);
+}
+
 /* ---------- AppBar: marca com dois pesos, sem competir com os ícones ---------- */
-.brand-title { letter-spacing: 0.01em; }
+.brand-title { letter-spacing: 0.01em; display: inline-flex; align-items: center; gap: 0.3rem; }
+.brand-title .brand-logo { font-size: 1.75rem; margin-right: 0.25rem; }
 .brand-title-suffix { font-weight: 400; opacity: 0.85; }
 
 /* ---------- navegação: item ativo com barra sólida na cor primária ---------- */
