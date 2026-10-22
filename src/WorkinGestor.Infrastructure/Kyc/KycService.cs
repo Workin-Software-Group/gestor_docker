@@ -60,13 +60,27 @@ internal sealed class KycService : IKycService
     }
 
     public Task ApproveAsync(string kycId, CancellationToken ct = default)
-        => _api.PatchAsync<object>($"{_prefix}kyc/{Uri.EscapeDataString(kycId)}/approve", null, ct);
+        => IgnoreStorageFailureAsync(
+            _api.PatchAsync<object>($"{_prefix}kyc/{Uri.EscapeDataString(kycId)}/approve", null, ct));
 
     public Task RejectAsync(string kycId, string motivo, CancellationToken ct = default)
-        => _api.PatchAsync<object>(
-            $"{_prefix}kyc/{Uri.EscapeDataString(kycId)}/reject",
-            new { motivo },
-            ct);
+        => IgnoreStorageFailureAsync(
+            _api.PatchAsync<object>(
+                $"{_prefix}kyc/{Uri.EscapeDataString(kycId)}/reject",
+                new { motivo },
+                ct));
+
+    // approve/reject gravam a decisão (db.commit) e só depois montam a resposta gerando os links
+    // assinados dos arquivos. Se o Storage falha nessa etapa a API devolve 502 STORAGE_*, mas a
+    // decisão já foi salva — então para o Gestor isso é sucesso.
+    private async Task IgnoreStorageFailureAsync(Task<object> call)
+    {
+        try { await call; }
+        catch (ApiException ex) when (ex.Code.StartsWith("STORAGE_", StringComparison.Ordinal))
+        {
+            _logger.LogWarning("KYC: decisão gravada, mas a API falhou ao gerar os links de resposta ({Code}).", ex.Code);
+        }
+    }
 
     // Signed URL relativa ("/api/v1/...") seria resolvida pelo navegador contra o próprio Gestor;
     // completa com o host da API que a emitiu.
