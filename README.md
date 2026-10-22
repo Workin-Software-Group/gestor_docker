@@ -1,122 +1,181 @@
 # Workin Gestor
 
-Painel web administrativo da plataforma **Workin** — feito em Blazor Server (.NET 9) consumindo a API FastAPI já existente.
+Painel web administrativo da plataforma **Workin**, um marketplace que conecta clientes a prestadores de serviço. O Gestor é a ferramenta usada pela equipe administrativa para acompanhar a operação, moderar a plataforma e cuidar das finanças. Ele consome a mesma API REST (FastAPI) usada pelo app mobile.
 
-Atende dois perfis: **administradores** da plataforma e **prestadores** de serviço.
+> Projeto desenvolvido como Trabalho de Conclusão de Curso (TCC 2026).
+
+![.NET 9](https://img.shields.io/badge/.NET-9.0-512BD4?logo=dotnet)
+![Blazor Server](https://img.shields.io/badge/Blazor-Server-512BD4?logo=blazor)
+![MudBlazor](https://img.shields.io/badge/MudBlazor-9.4-594AE2)
+![Docker](https://img.shields.io/badge/Docker-pronto-2496ED?logo=docker)
 
 ---
 
-## Stack
+## Sumário
+
+- [Funcionalidades](#funcionalidades)
+- [Tecnologias](#tecnologias)
+- [Como rodar](#como-rodar)
+  - [Opção A: Docker (recomendado)](#opção-a-docker-recomendado)
+  - [Opção B: .NET local (desenvolvimento)](#opção-b-net-local-desenvolvimento)
+- [Criando o primeiro administrador](#criando-o-primeiro-administrador)
+- [Guia de uso](#guia-de-uso)
+- [Configuração](#configuração)
+- [Deploy em servidor (Nginx + HTTPS)](#deploy-em-servidor-nginx--https)
+- [Como foi feito](#como-foi-feito)
+  - [Arquitetura em 3 camadas](#arquitetura-em-3-camadas)
+  - [Estrutura de pastas](#estrutura-de-pastas)
+  - [Autenticação](#autenticação)
+  - [Comunicação com a API](#comunicação-com-a-api)
+  - [Paginação por cursor](#paginação-por-cursor)
+  - [Interface](#interface)
+  - [Containerização](#containerização)
+- [Endpoints da API utilizados](#endpoints-da-api-utilizados)
+- [Como adicionar uma nova tela](#como-adicionar-uma-nova-tela)
+- [Solução de problemas](#solução-de-problemas)
+- [Limitações conhecidas](#limitações-conhecidas)
+
+---
+
+## Funcionalidades
+
+O acesso é **restrito a administradores** (`is_admin = TRUE` e conta ativa). Clientes e prestadores usam só o app mobile.
+
+| Área | Rota | O que permite fazer |
+|------|------|---------------------|
+| **Dashboard** | `/` | KPIs da plataforma: usuários ativos, KYC pendentes, disputas abertas, ordens de serviço no mês, volume financeiro no mês, taxa de conclusão e avaliação média |
+| **Usuários** | `/admin/users` | Listar, filtrar e buscar usuários; ativar/desativar contas; exportar CSV |
+| **Verificações (KYC)** | `/admin/kyc` | Fila de verificações de identidade pendentes; ver documento e selfie; aprovar ou recusar com motivo |
+| **Disputas** | `/admin/disputes` | Mediar conflitos entre cliente e prestador, definindo o percentual de reembolso de cada parte |
+| **Saques** | `/admin/withdrawals` | Processar (aprovar/recusar) pedidos de saque dos prestadores |
+| **Solicitações** | `/admin/requests` | Acompanhar e cancelar solicitações de serviço |
+| **Ordens de Serviço** | `/admin/orders` | Acompanhar as ordens de serviço e seus status |
+| **Avaliações** | `/admin/avaliacoes` | Ver avaliações feitas na plataforma e o resumo das notas |
+| **Carteiras** | `/admin/carteiras` | Saldos das carteiras, resumo geral e extrato de cada uma |
+| **Transações** | `/admin/transactions` | Histórico financeiro com filtros; exportar CSV |
+| **Categorias** | `/admin/categories` | Criar, editar, ativar/desativar e excluir categorias de serviço |
+| **Auditoria** | `/admin/auditoria` | Histórico das ações administrativas (quem fez o quê e quando) |
+| **Notificações** | `/notificacoes` | Central de notificações, com contador de não lidas no sino da barra superior |
+| **Perfil** | `/perfil` | Editar os dados do próprio administrador e trocar a senha |
+
+Recursos gerais:
+
+- Login com **recuperação de senha** (código enviado por e-mail)
+- **Tema claro e escuro**, que segue o sistema por padrão e guarda a escolha no navegador
+- A sessão **continua após recarregar a página** (F5)
+- Layout responsivo com menu lateral recolhível
+- Mensagens de erro em português, traduzidas a partir das respostas da API
+
+---
+
+## Tecnologias
 
 | Camada | Tecnologia |
 |--------|------------|
-| Frontend | Blazor Server (.NET 9) |
-| UI | MudBlazor 9.4 (Material Design) |
-| HTTP | `IHttpClientFactory` + `DelegatingHandler` para Bearer JWT |
-| Auth | `AuthenticationStateProvider` custom + `ProtectedSessionStorage` |
-| Backend | API FastAPI (repo `api_backend` — não incluído aqui) |
-
----
-
-## Estrutura do projeto
-
-```
-WorkinGestor/
-├── WorkinGestor.sln
-├── scripts/
-│   └── promote-admin.sql              # Rode no Supabase pra virar admin
-├── src/
-│   ├── WorkinGestor.Web/              # Blazor Server (UI)
-│   │   ├── Program.cs
-│   │   ├── appsettings.json           # Configuração da URL da API
-│   │   ├── Components/
-│   │   │   ├── App.razor              # HTML raiz + MudBlazor scripts
-│   │   │   ├── Routes.razor           # Router com AuthorizeRouteView
-│   │   │   ├── KpiCard.razor          # Cartão reutilizável de métrica
-│   │   │   ├── Layout/
-│   │   │   │   ├── MainLayout.razor   # Drawer + AppBar + restauração de sessão
-│   │   │   │   ├── LoginLayout.razor  # Layout limpo da tela de login
-│   │   │   │   ├── NavMenu.razor      # Menu lateral baseado em role
-│   │   │   │   └── RedirectToLogin.razor
-│   │   │   └── Pages/
-│   │   │       ├── Login.razor        # Tela de login (funcional)
-│   │   │       ├── Index.razor        # Dispatcher por role
-│   │   │       ├── Error.razor
-│   │   │       ├── Admin/             # Dashboard + 7 placeholders
-│   │   │       └── Provider/          # Dashboard + 7 placeholders
-│   │   └── wwwroot/app.css
-│   ├── WorkinGestor.Application/      # Contratos e DTOs (sem dependência de UI)
-│   │   ├── Common/                    # ApiResponse, ApiError, ApiException, PagedResult
-│   │   ├── Auth/                      # DTOs e IAuthService
-│   │   └── Metrics/                   # DashboardMetrics e IMetricsService
-│   └── WorkinGestor.Infrastructure/   # Implementações concretas
-│       ├── Api/
-│       │   ├── WorkinApiClient.cs            # HttpClient tipado (entende o envelope { data, meta })
-│       │   ├── WorkinAuthorizationHandler.cs # Injeta Bearer token automaticamente
-│       │   └── WorkinApiOptions.cs
-│       ├── Auth/
-│       │   ├── AuthService.cs                # Implementa IAuthService
-│       │   ├── ITokenStorage.cs
-│       │   ├── ProtectedSessionTokenStorage.cs
-│       │   └── WorkinAuthStateProvider.cs    # Orquestra login + probe de admin
-│       ├── Metrics/MetricsService.cs
-│       └── DependencyInjection.cs            # Cabeamento de tudo
-```
-
-**Por que 3 projetos?**
-- `Application` contém só contratos e DTOs — não conhece nem HTTP nem Blazor.
-- `Infrastructure` implementa os contratos (HttpClient, AuthStateProvider, storage).
-- `Web` é apenas UI e composição.
-
-Isso facilita testes futuros, troca de fonte de dados e mantém a UI desacoplada.
+| Linguagem / runtime | C# · .NET 9 |
+| Frontend | Blazor Server (renderização interativa no servidor via SignalR/WebSocket) |
+| Componentes de UI | [MudBlazor 9.4](https://mudblazor.com/) (Material Design) |
+| HTTP | `IHttpClientFactory` + `HttpClient` tipado |
+| Autenticação | JWT (access + refresh token) emitido pela API, `AuthenticationStateProvider` customizado, `ProtectedSessionStorage` |
+| Backend consumido | API REST em FastAPI (Python) com PostgreSQL/Supabase. **Fica em outro repositório** |
+| Deploy | Docker (build multi-stage) + Docker Compose, atrás de Nginx |
 
 ---
 
 ## Como rodar
 
-### 1) Pré-requisitos
+### Opção A: Docker (recomendado)
 
-- **.NET 9 SDK**: <https://dotnet.microsoft.com/download/dotnet/9.0>
-- **A API FastAPI rodando** localmente em `http://localhost:8000`
-  - Na pasta `api_backend`: `docker compose -f docker-compose.dev.yml up --build`
-  - Confirme que `http://localhost:8000/docs` abre.
-
-### 2) Restaurar e rodar
+Não precisa instalar .NET, só o [Docker](https://docs.docker.com/get-docker/).
 
 ```bash
-cd WorkinGestor
+git clone https://github.com/Workin-Software-Group/gestor_docker.git
+cd gestor_docker
+docker compose up -d --build
+```
+
+Abra **http://localhost:8080**.
+
+Por padrão o painel usa a API de produção (`https://api.appworkin.com.br/api/v1`). Para apontar para outra API, crie um arquivo `.env` na raiz:
+
+```env
+# URL da API vista de DENTRO do container
+WORKIN_API_URL=http://host.docker.internal:8000/api/v1
+```
+
+Comandos úteis:
+
+```bash
+docker logs -f workin_gestor      # acompanhar os logs
+docker compose down               # parar
+git pull && docker compose up -d --build   # atualizar para a versão mais nova
+```
+
+### Opção B: .NET local (desenvolvimento)
+
+Pré-requisito: [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0).
+
+```bash
+git clone https://github.com/Workin-Software-Group/gestor_docker.git
+cd gestor_docker
 dotnet restore
 dotnet run --project src/WorkinGestor.Web
 ```
 
-Abra `https://localhost:5001` (ou a URL exibida no console).
+Abra **https://localhost:7099** (ou `http://localhost:5099`).
 
-### 3) Criar o primeiro admin
+Se o navegador reclamar do certificado, rode uma vez:
 
-O backend só permite virar admin via banco — fluxo recomendado:
+```bash
+dotnet dev-certs https --trust
+```
 
-1. **Cadastre um usuário** pelo app mobile **ou** via curl direto na API:
+Para usar uma API rodando na sua máquina, troque `WorkinApi:BaseUrl` em `src/WorkinGestor.Web/appsettings.Development.json` para `http://localhost:8000/api/v1`.
+
+---
+
+## Criando o primeiro administrador
+
+A API não tem tela para criar administradores. A promoção é feita direto no banco:
+
+1. **Cadastre um usuário** pelo app mobile ou pela API:
    ```bash
-   curl -X POST http://localhost:8000/api/v1/auth/register \
+   curl -X POST https://api.appworkin.com.br/api/v1/auth/register \
      -H "Content-Type: application/json" \
-     -d '{"nome":"Admin","email":"admin@workin.com","senha":"Admin123!","tipo_usuario":"CLIENTE"}'
+     -d '{"nome":"Admin","email":"admin@exemplo.com","senha":"SenhaForte123!","tipo_usuario":"CLIENTE"}'
    ```
+2. **Promova a admin**: no painel do Supabase, abra **SQL Editor → New query**, cole o conteúdo de [`scripts/promote-admin.sql`](scripts/promote-admin.sql), troque o e-mail e clique em **Run**.
+3. **Entre no Gestor** com esse e-mail e senha.
 
-2. **Promova a admin** no Supabase: abra `SQL Editor` no dashboard, cole o conteúdo de
-   `scripts/promote-admin.sql`, troque o e-mail e clique em **Run**.
+Contas sem `is_admin` recebem a mensagem *"Esta conta não tem acesso ao painel administrativo"*.
 
-3. **Faça login no Gestor** com esse e-mail/senha — você verá o dashboard administrativo.
+---
 
-### 4) Testar perfil de prestador
+## Guia de uso
 
-Cadastre outro usuário com `"tipo_usuario": "PRESTADOR"` (ou `"AMBOS"`). Não precisa virar admin —
-ao logar no Gestor, o menu mostrará as opções de prestador.
+**Entrar:** informe e-mail e senha na tela de login. Se esqueceu a senha, clique em *Esqueci minha senha*, informe o e-mail, digite o código recebido e defina uma nova senha.
+
+**Navegar:** use o menu lateral. O ícone ☰ recolhe ou expande o menu. Na barra superior ficam o sino de notificações, a troca de tema (claro/escuro) e o menu do usuário (perfil e sair).
+
+**Listas:** todas as telas de listagem têm filtros no topo e paginação no rodapé. Em *Usuários* e *Transações*, o botão **Exportar CSV** baixa os registros do filtro atual (até 2000 linhas).
+
+**Fluxos principais:**
+
+- **Aprovar um KYC:** *Verificações (KYC)* → abra a verificação → confira documento e selfie → **Aprovar** ou **Recusar** (informando o motivo).
+- **Resolver uma disputa:** *Disputas* → **Resolver** → defina o percentual que volta para o cliente (o restante vai para o prestador) → confirme.
+- **Processar um saque:** *Saques* → **Processar** → aprove ou recuse.
+- **Desativar um usuário:** *Usuários* → busque o usuário → use a ação de ativar/desativar.
+- **Gerenciar categorias:** *Categorias* → **Nova categoria**, ou edite, ative/desative e exclua as existentes.
+
+Toda ação administrativa fica registrada em **Auditoria**.
+
+**Sair:** menu do usuário → *Sair*. O refresh token também é invalidado na API.
 
 ---
 
 ## Configuração
 
-A URL da API fica em `src/WorkinGestor.Web/appsettings.json`:
+Arquivo `src/WorkinGestor.Web/appsettings.json`:
 
 ```json
 {
@@ -127,126 +186,229 @@ A URL da API fica em `src/WorkinGestor.Web/appsettings.json`:
 }
 ```
 
-Pra usar uma API local, troque por `http://localhost:8000/api/v1` (no Docker, defina
-`WORKIN_API_URL`).
+| Chave | Descrição | Variável de ambiente equivalente |
+|-------|-----------|----------------------------------|
+| `WorkinApi:BaseUrl` | URL base da API (com `/api/v1`) | `WorkinApi__BaseUrl` (no Compose: `WORKIN_API_URL`) |
+| `WorkinApi:KycBaseUrl` | *(Opcional)* URL de outra API usada só nas rotas de KYC. Se ficar vazia, usa a `BaseUrl` | `WorkinApi__KycBaseUrl` |
+| `WorkinApi:TimeoutSeconds` | Timeout das chamadas HTTP | `WorkinApi__TimeoutSeconds` |
 
-Pra produção, sobrescreva criando `appsettings.Production.json` (já está no `.gitignore`).
+Em produção, configure por variável de ambiente ou por um `appsettings.Production.json`, que está no `.gitignore`. Não faça commit de segredos.
 
 ---
 
-## Como funciona a autenticação
+## Deploy em servidor (Nginx + HTTPS)
 
-```
-┌─────────────┐    POST /auth/login        ┌──────────────┐
-│ Login.razor │ ─────────────────────────▶ │  FastAPI     │
-└─────────────┘                            └──────┬───────┘
-       │                                          │
-       │  LoginResponse                           │
-       │   { access_token, refresh_token, user }  │
-       │                                          │
-       ▼                                          │
-┌─────────────────────────────┐                   │
-│ WorkinAuthStateProvider     │                   │
-│  .SignInAsync()             │                   │
-│                             │                   │
-│  1. Salva no token storage  │                   │
-│  2. GET /admin/metrics ─────┼──────────────────▶│  200 → admin
-│     (sonda permissão)       │◀──────────────────│  403 → prestador
-│  3. Monta ClaimsPrincipal   │                   │
-│  4. NotifyStateChanged      │                   │
-└─────────────────────────────┘                   │
-       │                                          │
-       ▼                                          │
-   Toda chamada subsequente:                      │
-   ┌─────────────────────────────┐                │
-   │ WorkinAuthorizationHandler  │                │
-   │  lê token do storage        │                │
-   │  → "Authorization: Bearer"  │ ──────────────▶│
-   └─────────────────────────────┘                │
+O Blazor Server mantém uma conexão **WebSocket** aberta com o navegador. Se o proxy reverso não repassar o WebSocket, a página até abre, mas os botões não respondem. Exemplo de configuração do Nginx:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name gestor.seu-dominio.com.br;
+    # ssl_certificate / ssl_certificate_key ...
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 1h;
+    }
+}
 ```
 
-**Sessão persistente?** Usamos `ProtectedSessionStorage`: criptografado no servidor via Data
-Protection, persistido no `sessionStorage` do navegador (some quando a aba fecha). Após F5,
-a sessão é restaurada — você não precisa logar de novo.
+- Se houver **mais de uma instância** do painel, use sticky session (`ip_hash` no upstream).
+- **Não apague o volume `gestor_keys`**. Ele guarda as chaves de criptografia da sessão, e sem ele todos os usuários são deslogados a cada deploy.
+- O aviso `Failed to determine the https port for redirect` no log é esperado, porque o HTTPS fica no Nginx.
 
-**E o is_admin?** A API atual não retorna esse campo em `/auth/login` nem em `/users/me`.
-Por enquanto, sondamos `/admin/metrics` após login (200 → admin, 403 → prestador). É uma
-chamada HTTP extra mas funciona sem alterar o backend.
-
-> **Melhoria sugerida pra API**: incluir `is_admin` em `_user_dict()` (em `routers/users.py`) e
-> no retorno do login (em `routers/auth.py`). Dois `is_admin: user.is_admin` resolvem.
+Mais detalhes em [`LEIA-ME.md`](LEIA-ME.md).
 
 ---
 
-## O que está pronto
+## Como foi feito
 
-✅ Estrutura de 3 projetos (Web / Application / Infrastructure)
-✅ Login funcional com tratamento de erro e validação
-✅ Logout (invalida o refresh token na API)
-✅ Restauração de sessão após F5
-✅ Layout responsivo com MudBlazor (AppBar + Drawer mini + tema Workin)
-✅ Menu lateral dinâmico por role (Admin / Prestador / ambos)
-✅ Dashboard admin consumindo `/admin/metrics` (KPIs reais)
-✅ Dashboard prestador (placeholder de boas-vindas)
-✅ Placeholders pras 14 áreas com endpoint e próximo passo documentados
-✅ Pipeline HTTP completo (handler de Bearer + envelope `{data, meta}` + `ApiException` tipada)
-✅ Paginação cursor-based suportada (`PagedResult<T>`)
-✅ Detecção automática de admin via `/admin/metrics`
+### Arquitetura em 3 camadas
 
-## Roadmap das próximas sprints
+A solução (`WorkinGestor.sln`) é dividida em três projetos, cada um com uma responsabilidade:
 
-| Sprint | Conteúdo |
-|--------|----------|
-| **2 — Gestão de usuários** | Tabela admin de usuários com filtros, paginação e ativação/desativação |
-| **3 — KYC** | Listar verificações pendentes, visualizar documento+selfie, aprovar/recusar |
-| **4 — Financeiro** | Saques pendentes, transações, conciliação |
-| **5 — Disputas** | Mediar disputas com slider de % cliente/prestador |
-| **6 — Categorias e Ordens** | CRUD de categorias, monitoramento de OS |
-| **7 — Áreas do prestador** | Serviços, agenda, propostas, ordens, portfólio, avaliações, carteira |
-| **8 — Polimento** | Notificações em tempo real, exportação CSV, gráficos no dashboard |
+```
+┌──────────────────────────┐
+│   WorkinGestor.Web       │  UI: páginas Razor, layout, componentes, tema
+│   (Blazor Server)        │  Conhece só as INTERFACES da Application
+└────────────┬─────────────┘
+             │ depende de
+┌────────────▼─────────────┐
+│ WorkinGestor.Application │  Contratos: interfaces de serviço + DTOs
+│                          │  Não conhece HTTP nem Blazor
+└────────────▲─────────────┘
+             │ implementa
+┌────────────┴─────────────┐
+│WorkinGestor.Infrastructure│ HttpClient da API, autenticação, armazenamento
+│                          │  do token, serviços concretos
+└──────────────────────────┘
+```
+
+A UI nunca usa uma implementação concreta diretamente. A ligação entre interface e implementação acontece em um só lugar, o `Infrastructure/DependencyInjection.cs`. Com isso dá para trocar a fonte de dados (por exemplo, usar serviços falsos em testes) sem mexer nas telas, e cada área de negócio (Usuários, KYC, Disputas, Saques...) fica com uma pasta espelhada em `Application` e em `Infrastructure`.
+
+### Estrutura de pastas
+
+```
+gestor_docker/
+├── Dockerfile                    # Build multi-stage (SDK → runtime ASP.NET)
+├── docker-compose.yml            # Serviço "gestor" na porta 8080 + volume de chaves
+├── WorkinGestor.sln
+├── scripts/
+│   └── promote-admin.sql         # Promove um usuário a administrador
+└── src/
+    ├── WorkinGestor.Application/ # Contratos e DTOs
+    │   ├── Common/               # ApiResponse, ApiError, ApiException, PagedResult
+    │   ├── Auth/  Users/  Kyc/  Disputes/  Withdrawals/  Requests/
+    │   ├── Orders/  Reviews/  Wallets/  Transactions/  Categories/
+    │   └── AuditLog/  Notifications/  Profile/  Metrics/
+    ├── WorkinGestor.Infrastructure/
+    │   ├── Api/                  # WorkinApiClient + conversores JSON
+    │   ├── Auth/                 # AuthService, WorkinAuthStateProvider, token storage
+    │   ├── <Área>/               # Uma implementação de serviço por área
+    │   └── DependencyInjection.cs
+    └── WorkinGestor.Web/
+        ├── Program.cs            # Composição da aplicação
+        ├── WorkinTheme.cs        # Paleta e tipografia (claro/escuro)
+        ├── Components/
+        │   ├── Layout/           # MainLayout, LoginLayout, NavMenu
+        │   ├── Pages/            # Login, Dashboard, Perfil, Notificações
+        │   │   └── Admin/        # Uma página por área administrativa
+        │   └── *.razor           # Componentes reutilizáveis (KpiCard, diálogos,
+        │                         #   PaginationBar, EmptyState, Stars, ...)
+        └── wwwroot/
+            ├── app.css
+            └── js/               # theme.js, download.js (CSV), login.js
+```
+
+### Autenticação
+
+```
+Login.razor ──POST /auth/login──▶ API ──▶ { access_token, refresh_token, user }
+     │
+     ▼
+WorkinAuthStateProvider.SignInAsync()
+     1. Sonda GET /admin/metrics com o token novo
+          200 → é admin, continua
+          401/403 → descarta o token e mostra "sem acesso"
+     2. Salva tokens + usuário no ProtectedSessionStorage
+     3. Monta o ClaimsPrincipal (role "Admin") e notifica a UI
+     │
+     ▼
+Toda chamada seguinte: WorkinApiClient adiciona "Authorization: Bearer <token>"
+```
+
+Decisões tomadas:
+
+- **Por que sondar `/admin/metrics`?** O login usa o mesmo endpoint do app mobile, e a resposta não diz se o usuário é admin. Quem barra os não-admins são as rotas `/admin/*`, que respondem 403. A sondagem descobre o perfil sem precisar alterar a API, que também atende o app.
+- **Onde o token fica guardado?** No `ProtectedSessionStorage`: os dados são criptografados no servidor (ASP.NET Data Protection) antes de irem para o `sessionStorage` do navegador. A sessão continua após F5 e termina quando a aba é fechada.
+- **Token expirado ou revogado:** quando qualquer chamada recebe 401/403, o `WorkinApiClient` dispara o evento `OnUnauthorized`. O `MainLayout` escuta esse evento, encerra a sessão local e manda o usuário de volta para o login, sem que cada tela precise tratar esse erro.
+
+### Comunicação com a API
+
+O `WorkinApiClient` (`Infrastructure/Api/WorkinApiClient.cs`) centraliza todo o HTTP:
+
+- Abre o envelope de sucesso da API, `{ "data": ..., "meta": ... }`.
+- Entende **os dois formatos de erro** que a API devolve, `{"error": {...}}` e `{"detail": ...}` (objeto, texto ou lista de validação do Pydantic), e converte qualquer um deles em uma `ApiException` tipada com mensagem amigável.
+- Usa conversores JSON próprios para datas em UTC e para números que às vezes chegam como texto.
+
+A inconsistência de formatos foi tratada **do lado do Gestor**, e não na API, porque mudar o contrato de erro poderia quebrar o app mobile.
+
+### Paginação por cursor
+
+As listagens usam `?cursor=<criado_em do último item>&limit=N`, e não `?page=N`. Na paginação por offset, novos registros inseridos entre uma página e outra fazem itens se repetirem ou sumirem. Com o cursor, cada página continua exatamente de onde a anterior parou. O tipo `PagedResult<T>` e o componente `PaginationBar` implementam isso nas telas.
+
+### Interface
+
+- **MudBlazor** fornece os componentes Material Design: tabelas, diálogos, chips, snackbars e o drawer.
+- **`WorkinTheme.cs`** define as cores da marca Workin para os temas claro e escuro. A preferência fica salva no `localStorage` (`wwwroot/js/theme.js`).
+- **Componentes reutilizáveis** padronizam as telas: `PageHeader`, `KpiCard`, `EmptyState`, `PaginationBar`, `ConfirmDialog`, `OrderStatusChip`, `RelativeTime`, `Stars`, `CopyableText`.
+- **Exportação CSV:** `CsvExport.cs` monta o arquivo no servidor e o `download.js` dispara o download no navegador, porque o Blazor Server não acessa o sistema de arquivos do cliente.
+
+### Containerização
+
+O `Dockerfile` usa **build multi-stage**:
+
+1. Na imagem `dotnet/sdk:9.0`, copia primeiro só os `.csproj` e roda `dotnet restore`. Essa camada fica em cache e só é refeita quando as dependências mudam. Depois copia o código e roda `dotnet publish -c Release`.
+2. Na imagem `dotnet/aspnet:9.0`, bem menor e sem SDK, copia apenas o resultado publicado, roda como **usuário não-root** (`app`) e expõe a porta 8080.
+
+O `docker-compose.yml` define a URL da API por variável de ambiente e monta o volume `gestor_keys`, para que as chaves de sessão sobrevivam a reinícios e deploys.
+
+Para mais detalhes sobre as decisões de projeto, veja [`ARQUITETURA.md`](ARQUITETURA.md).
 
 ---
 
-## Padrão pra implementar uma nova tela
+## Endpoints da API utilizados
 
-1. Criar DTO em `Application/<área>/` espelhando a resposta da API.
-2. Criar interface de serviço (ex.: `IUserAdminService`).
-3. Implementar em `Infrastructure/<área>/` usando `WorkinApiClient`.
-4. Registrar no `DependencyInjection.cs`.
-5. Substituir o `<Área>.razor` placeholder pela tela real.
+| Área | Endpoints |
+|------|-----------|
+| Autenticação | `POST auth/login` · `auth/refresh` · `auth/logout` · `auth/forgot-password` · `auth/verify-reset-code` · `auth/reset-password` |
+| Perfil | `GET/PUT users/me` · `PATCH users/me/password` |
+| Dashboard | `GET admin/metrics` |
+| Usuários | `GET admin/users` · `PATCH admin/users/{id}/activate` |
+| KYC | `GET admin/kyc/pending` · `GET admin/kyc/{id}` · `PATCH admin/kyc/{id}/approve` · `PATCH admin/kyc/{id}/reject` |
+| Disputas | `GET admin/disputes` · `PATCH disputes/{id}/resolve` |
+| Saques | `GET admin/withdrawals` · `PATCH admin/withdrawals/{id}/process` |
+| Solicitações | `GET admin/requests` · `PATCH admin/requests/{id}/cancel` |
+| Ordens | `GET admin/orders` |
+| Avaliações | `GET admin/reviews` · `GET admin/reviews/summary` |
+| Carteiras | `GET admin/wallets` · `GET admin/wallets/summary` · `GET admin/wallets/{id}/statement` |
+| Transações | `GET admin/transactions` |
+| Categorias | `GET admin/categories` · `POST/PUT/DELETE categories` · `PATCH categories/{id}/activate` |
+| Auditoria | `GET admin/logs` |
+| Notificações | `GET notifications` · `PATCH notifications/{id}/read` · `PATCH notifications/read-all` · `DELETE notifications/{id}` |
 
-**Exemplo: listar usuários admin**
+---
+
+## Como adicionar uma nova tela
+
+1. **DTO** em `Application/<Área>/`, espelhando o JSON da API.
+2. **Interface** do serviço em `Application/<Área>/I<Área>Service.cs`.
+3. **Implementação** em `Infrastructure/<Área>/`, usando o `WorkinApiClient`.
+4. **Registro** no `Infrastructure/DependencyInjection.cs`.
+5. **Página** em `Web/Components/Pages/Admin/<Área>.razor` com `@page "/admin/..."`, mais o link no `NavMenu.razor`.
+
+Exemplo:
 
 ```csharp
-// 1. DTO
-public sealed class UsuarioListItem { ... }
-
-// 2. Interface
-public interface IUserAdminService
+// Application/Exemplo/IExemploService.cs
+public interface IExemploService
 {
-    Task<PagedResult<UsuarioListItem>> ListAsync(string? tipo, bool? ativo, string? cursor, CancellationToken ct);
-    Task ActivateAsync(string userId, bool ativo, CancellationToken ct);
+    Task<PagedResult<ExemploItem>> ListAsync(string? cursor, CancellationToken ct = default);
 }
 
-// 3. Implementação
-internal sealed class UserAdminService(WorkinApiClient api) : IUserAdminService
+// Infrastructure/Exemplo/ExemploService.cs
+internal sealed class ExemploService(WorkinApiClient api) : IExemploService
 {
-    public Task<PagedResult<UsuarioListItem>> ListAsync(...)
-        => api.GetPagedAsync<UsuarioListItem>($"/admin/users?{querystring}", ct);
-
-    public Task ActivateAsync(string userId, bool ativo, CancellationToken ct)
-        => api.PatchAsync<object>($"/admin/users/{userId}/activate", new { is_ativo = ativo }, ct);
+    public Task<PagedResult<ExemploItem>> ListAsync(string? cursor, CancellationToken ct = default)
+        => api.GetPagedAsync<ExemploItem>($"admin/exemplos?limit=20&cursor={cursor}", ct);
 }
 ```
 
+Para uma tela de listagem, use `Admin/Users.razor` como referência (filtros, paginação por cursor e CSV).
+
 ---
 
-## Troubleshooting
+## Solução de problemas
 
-**"Não foi possível conectar à API"** → backend não está rodando. Suba o `docker-compose.dev.yml` do `api_backend`.
+| Sintoma | Causa provável / solução |
+|---------|--------------------------|
+| "Não foi possível conectar à API" | A API está fora do ar ou a `BaseUrl` está errada. Confira `WORKIN_API_URL` / `appsettings.json`. No Docker, `localhost` aponta para o próprio container: use `host.docker.internal`. |
+| "Esta conta não tem acesso ao painel administrativo" | O usuário não tem `is_admin = TRUE`. Rode `scripts/promote-admin.sql`. |
+| A página abre, mas os botões não respondem | O WebSocket está sendo bloqueado pelo proxy. Veja a configuração do Nginx acima. |
+| Todos são deslogados após cada deploy | O volume `gestor_keys` não está montado ou foi apagado. |
+| Erro de certificado em `https://localhost:7099` | Rode `dotnet dev-certs https --trust`. |
+| Componentes sem estilo | Confira se `App.razor` carrega `MudBlazor.min.css` e `MudBlazor.min.js`. |
 
-**Faço login e não vejo nada admin no menu** → o usuário não tem `is_admin = TRUE` no banco. Rode `scripts/promote-admin.sql`.
+---
 
-**Erro de SSL no `https://localhost:5001`** → rode `dotnet dev-certs https --trust` uma vez.
+## Limitações conhecidas
 
-**MudBlazor não estiliza** → confira que `App.razor` tem as tags `<link href=".../MudBlazor.min.css">` e `<script src=".../MudBlazor.min.js">` (já incluídas).
+- Não há testes automatizados nem pipeline de CI. O build e a verificação são feitos manualmente.
+- A detecção de administrador depende da sondagem de `/admin/metrics`, porque a API ainda não retorna `is_admin` no login.
+- A exportação CSV é limitada a 2000 linhas por arquivo, para evitar respostas grandes demais.
