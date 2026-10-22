@@ -2,8 +2,14 @@ namespace WorkinGestor.Application.Auth;
 
 public interface IAuthService
 {
-    /// <summary>POST /auth/gestor/login — login exclusivo do Gestor (só usuários is_admin ativos).</summary>
+    /// <summary>POST /auth/login — login comum da API (qualquer usuário ativo, admin ou não).</summary>
     Task<LoginResponse> LoginAsync(string email, string senha, CancellationToken ct = default);
+
+    /// <summary>
+    /// Sonda GET /admin/metrics com o token recém-emitido: 200 = admin, 401/403 = não-admin.
+    /// A API não devolve "is_admin" no login, então essa é a forma de saber.
+    /// </summary>
+    Task<bool> IsAdminAsync(string accessToken, CancellationToken ct = default);
 
     /// <summary>POST /auth/refresh — renova access token.</summary>
     Task<LoginResponse> RefreshAsync(string refreshToken, CancellationToken ct = default);

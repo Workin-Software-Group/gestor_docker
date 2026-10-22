@@ -7,9 +7,9 @@ services:
     ports:
       - "8080:8080"
     environment:
-      # URL da API vista de DENTRO do container.
-      # No servidor, se a API estiver no mesmo compose/rede, use http://api:8000/api/v1
-      - WorkinApi__BaseUrl=${WORKIN_API_URL:-http://host.docker.internal:8000/api/v1}
+      # URL da API. Pra apontar pra uma API local, defina WORKIN_API_URL
+      # (ex.: http://host.docker.internal:8000/api/v1, vista de DENTRO do container).
+      - WorkinApi__BaseUrl=${WORKIN_API_URL:-https://api.appworkin.com.br/api/v1}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

@@ -121,11 +121,14 @@ A URL da API fica em `src/WorkinGestor.Web/appsettings.json`:
 ```json
 {
   "WorkinApi": {
-    "BaseUrl": "http://localhost:8000/api/v1",
+    "BaseUrl": "https://api.appworkin.com.br/api/v1",
     "TimeoutSeconds": 30
   }
 }
 ```
+
+Pra usar uma API local, troque por `http://localhost:8000/api/v1` (no Docker, defina
+`WORKIN_API_URL`).
 
 Pra produção, sobrescreva criando `appsettings.Production.json` (já está no `.gitignore`).
 

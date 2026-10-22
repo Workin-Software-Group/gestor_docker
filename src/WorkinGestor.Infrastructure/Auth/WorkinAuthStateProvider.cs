@@ -9,9 +9,9 @@ using WorkinGestor.Infrastructure.Api;
 namespace WorkinGestor.Infrastructure.Auth;
 
 /// <summary>
-/// Provedor de estado de autenticação do Gestor. O login (POST /auth/gestor/login) já
-/// garante no backend que só uma conta is_admin ativa chega aqui — não há mais probe
-/// client-side pra "descobrir" se o usuário é admin: se logou, é admin.
+/// Provedor de estado de autenticação do Gestor. O login usa o POST /auth/login comum da API,
+/// que aceita qualquer usuário; por isso o <see cref="SignInAsync"/> sonda uma rota admin antes
+/// de abrir a sessão — só chega aqui quem a API reconhece como is_admin.
 /// </summary>
 public sealed class WorkinAuthStateProvider : AuthenticationStateProvider
 {
@@ -63,6 +63,18 @@ public sealed class WorkinAuthStateProvider : AuthenticationStateProvider
     {
         _logger.LogInformation("SignIn: {Email}", email);
         var response = await _authService.LoginAsync(email, senha, ct);
+
+        // /auth/login aceita qualquer usuário; o Gestor só deixa entrar quem a API reconhece
+        // como admin. O token ainda não foi guardado, então nada da sessão fica pra trás.
+        if (!await _authService.IsAdminAsync(response.AccessToken, ct))
+        {
+            try { await _authService.LogoutAsync(response.RefreshToken, ct); }
+            catch (Exception ex) { _logger.LogWarning(ex, "Falha ao chamar /auth/logout"); }
+            throw new ApiException(System.Net.HttpStatusCode.Forbidden, "NOT_ADMIN",
+                "Esta conta não tem acesso ao painel administrativo.");
+        }
+        response.Usuario.IsAdmin = true;
+
         await _tokenStorage.SetAsync(response.AccessToken, response.RefreshToken, response.Usuario);
 
         // A API do KYC pode ser outra (KycBaseUrl) e só aceita token emitido por ela. Falhar

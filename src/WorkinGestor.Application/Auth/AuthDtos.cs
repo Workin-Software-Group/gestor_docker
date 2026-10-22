@@ -60,7 +60,7 @@ public sealed class UsuarioBasico
     /// <summary>
     /// Indica se o usuário é admin da plataforma. Hoje a API não retorna esse campo no login,
     /// então preenchemos via sondagem em GET /admin/metrics após autenticação
-    /// (200 = admin, 403 = não-admin). Sugestão: a API expor "is_admin" no login e /users/me.
+    /// (IAuthService.IsAdminAsync). Sugestão: a API expor "is_admin" no login e /users/me.
     /// </summary>
     [JsonPropertyName("is_admin")]
     public bool IsAdmin { get; set; }

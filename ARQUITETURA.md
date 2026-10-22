@@ -29,15 +29,14 @@ porque prestadores pararam de ter acesso ao Gestor (ver seção "Quem acessa o G
 Só contas `is_admin = TRUE` e `is_ativo = TRUE`. Prestadores e clientes usam exclusivamente o
 app mobile — não existe mais nenhuma tela de "área do prestador" dentro do Gestor.
 
-O login do Gestor bate em `POST /auth/gestor/login`, um endpoint **separado** do login do app
-(`POST /auth/login`). O motivo: o JWT emitido carrega um claim `aud` (`"app"` ou `"gestor"`), e
-toda rota `/admin/*` da API exige `aud == "gestor"` além de `is_admin`. Isso significa que um
-token do app — mesmo de uma conta que é admin — não funciona nas rotas administrativas. É
-defesa em profundidade: mesmo se um token do app vazar, ele não abre o Gestor.
+O login do Gestor bate em `POST /auth/login`, o **mesmo** endpoint do app — a API não tem um
+login dedicado ao Gestor (`/auth/gestor/login` não existe). Esse endpoint aceita qualquer usuário
+ativo, e a resposta não traz `is_admin`; quem barra não-admins são as rotas `/admin/*`, que
+respondem 403.
 
-`WorkinAuthStateProvider` não faz mais nenhuma sondagem pós-login (o antigo padrão de chamar
-`GET /admin/metrics` pra "descobrir" se o usuário é admin foi removido) — se o login no endpoint
-dedicado deu certo, a conta já é admin por definição do próprio backend.
+Por isso `WorkinAuthStateProvider.SignInAsync` sonda `GET /admin/metrics` com o token recém-emitido
+(`IAuthService.IsAdminAsync`) **antes** de guardar a sessão: 200 abre o Gestor; 401/403 descarta o
+token e mostra "Esta conta não tem acesso ao painel administrativo".
 
 ## O envelope de erro tem dois formatos — e isso é esperado
 
