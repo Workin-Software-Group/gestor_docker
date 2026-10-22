@@ -5,6 +5,7 @@ using WorkinGestor.Application.Auth;
 using WorkinGestor.Application.Common;
 using WorkinGestor.Application.Kyc;
 using WorkinGestor.Infrastructure.Api;
+using WorkinGestor.Infrastructure.Metrics;
 
 namespace WorkinGestor.Infrastructure.Auth;
 
@@ -18,17 +19,20 @@ public sealed class WorkinAuthStateProvider : AuthenticationStateProvider
     private readonly IAuthService _authService;
     private readonly ITokenStorage _tokenStorage;
     private readonly IKycService _kycService;
+    private readonly MetricsService _metrics;
     private readonly ILogger<WorkinAuthStateProvider> _logger;
 
-    public WorkinAuthStateProvider(
+    internal WorkinAuthStateProvider(
         IAuthService authService,
         ITokenStorage tokenStorage,
         IKycService kycService,
+        MetricsService metrics,
         ILogger<WorkinAuthStateProvider> logger)
     {
         _authService = authService;
         _tokenStorage = tokenStorage;
         _kycService = kycService;
+        _metrics = metrics;
         _logger = logger;
     }
 
@@ -66,7 +70,8 @@ public sealed class WorkinAuthStateProvider : AuthenticationStateProvider
 
         // /auth/login aceita qualquer usuário; o Gestor só deixa entrar quem a API reconhece
         // como admin. O token ainda não foi guardado, então nada da sessão fica pra trás.
-        if (!await _authService.IsAdminAsync(response.AccessToken, ct))
+        var metrics = await _authService.ProbeAdminAsync(response.AccessToken, ct);
+        if (metrics is null)
         {
             try { await _authService.LogoutAsync(response.RefreshToken, ct); }
             catch (Exception ex) { _logger.LogWarning(ex, "Falha ao chamar /auth/logout"); }
@@ -74,6 +79,7 @@ public sealed class WorkinAuthStateProvider : AuthenticationStateProvider
                 "Esta conta não tem acesso ao painel administrativo.");
         }
         response.Usuario.IsAdmin = true;
+        _metrics.Prime(metrics);
 
         await _tokenStorage.SetAsync(response.AccessToken, response.RefreshToken, response.Usuario);
 

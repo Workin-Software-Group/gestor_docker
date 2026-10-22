@@ -1,0 +1,138 @@
+using Microsoft.Extensions.Logging;
+using WorkinGestor.Application.AuditLog;
+using WorkinGestor.Application.Categories;
+using WorkinGestor.Application.Common;
+using WorkinGestor.Application.Disputes;
+using WorkinGestor.Application.Kyc;
+using WorkinGestor.Application.Orders;
+using WorkinGestor.Application.Requests;
+using WorkinGestor.Application.Reviews;
+using WorkinGestor.Application.Transactions;
+using WorkinGestor.Application.Users;
+using WorkinGestor.Application.Withdrawals;
+
+namespace WorkinGestor.Web.Components;
+
+/// <summary>
+/// Logo depois do login, busca em segundo plano a primeira página de cada tela e guarda no
+/// <see cref="PageStateCache"/> — assim a primeira visita a qualquer tela já abre pronta, como o
+/// Dashboard. As chaves e os filtros são os mesmos que cada página usa ao abrir sem filtro.
+/// </summary>
+public sealed class PagePrefetcher
+{
+    private const int Limit = 20;
+
+    private readonly PageStateCache _cache;
+    private readonly IUserAdminService _users;
+    private readonly IKycService _kyc;
+    private readonly IDisputeService _disputes;
+    private readonly IWithdrawalService _withdrawals;
+    private readonly IRequestAdminService _requests;
+    private readonly IOrderAdminService _orders;
+    private readonly IReviewAdminService _reviews;
+    private readonly ITransactionAdminService _transactions;
+    private readonly ICategoryService _categories;
+    private readonly IAuditLogService _auditLog;
+    private readonly ILogger<PagePrefetcher> _logger;
+    private bool _started;
+
+    public PagePrefetcher(
+        PageStateCache cache,
+        IUserAdminService users,
+        IKycService kyc,
+        IDisputeService disputes,
+        IWithdrawalService withdrawals,
+        IRequestAdminService requests,
+        IOrderAdminService orders,
+        IReviewAdminService reviews,
+        ITransactionAdminService transactions,
+        ICategoryService categories,
+        IAuditLogService auditLog,
+        ILogger<PagePrefetcher> logger)
+    {
+        _cache = cache;
+        _users = users;
+        _kyc = kyc;
+        _disputes = disputes;
+        _withdrawals = withdrawals;
+        _requests = requests;
+        _orders = orders;
+        _reviews = reviews;
+        _transactions = transactions;
+        _categories = categories;
+        _auditLog = auditLog;
+        _logger = logger;
+    }
+
+    /// <summary>Roda uma vez por sessão; falhas são ignoradas (a tela busca sozinha ao abrir).</summary>
+    public Task StartAsync()
+    {
+        if (_started) return Task.CompletedTask;
+        _started = true;
+
+        return Task.WhenAll(
+            UsersAndWalletsAsync(),
+            ListAsync("kyc", new KycListFilter { Limit = Limit }, _kyc.ListPendingAsync),
+            ListAsync("disputes", new DisputeListFilter { Limit = Limit }, _disputes.ListAsync),
+            ListAsync("withdrawals", new WithdrawalListFilter { Limit = Limit }, _withdrawals.ListAsync),
+            ListAsync("requests", new RequestListFilter { Limit = Limit }, _requests.ListAsync),
+            ListAsync("orders", new OrderListFilter { Limit = Limit }, _orders.ListAsync),
+            ListAsync("reviews", new ReviewListFilter { Limit = Limit }, _reviews.ListAsync),
+            ListAsync("transactions", new TransactionListFilter { Limit = Limit }, _transactions.ListAsync),
+            ListAsync("auditlog", new AuditLogFilter { Limit = Limit }, _auditLog.ListAsync),
+            CategoriesAsync());
+    }
+
+    private async Task ListAsync<TItem, TFilter>(
+        string key, TFilter filter, Func<TFilter, CancellationToken, Task<PagedResult<TItem>>> load)
+    {
+        try
+        {
+            var page = await load(filter, CancellationToken.None);
+            Store(key, filter, page);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Pré-carregamento de {Key} falhou", key);
+        }
+    }
+
+    // Usuários e Carteiras abrem com a mesma consulta: uma chamada só, duas entradas no cache.
+    private async Task UsersAndWalletsAsync()
+    {
+        try
+        {
+            var page = await _users.ListAsync(new UsuarioListFilter { Limit = Limit });
+            Store("users", new UsuarioListFilter { Limit = Limit }, page);
+            Store("wallets", new UsuarioListFilter { Limit = Limit }, page);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Pré-carregamento de usuários falhou");
+        }
+    }
+
+    private async Task CategoriesAsync()
+    {
+        try
+        {
+            var list = (await _categories.ListAllAsync()).ToList();
+            if (!_cache.TryGet<List<CategoryItem>>("categories", out _)) _cache.Set("categories", list);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Pré-carregamento de categorias falhou");
+        }
+    }
+
+    /// <summary>Permite pré-carregar de novo no próximo login (mesmo circuito).</summary>
+    public void Reset() => _started = false;
+
+    // Se a página já foi aberta e guardou o próprio estado (que pode ter filtro), não sobrescreve.
+    private void Store<TItem, TFilter>(string key, TFilter filter, PagedResult<TItem> page)
+    {
+        if (_cache.TryGet<ListSnapshot<TItem, TFilter>>(key, out _)) return;
+        _cache.Set(key, new ListSnapshot<TItem, TFilter>(
+            filter, page.Items.ToList(), page.HasMore, page.NextCursor, 0, new Stack<string?>()));
+    }
+}

@@ -1,3 +1,5 @@
+using WorkinGestor.Application.Metrics;
+
 namespace WorkinGestor.Application.Auth;
 
 public interface IAuthService
@@ -6,10 +8,11 @@ public interface IAuthService
     Task<LoginResponse> LoginAsync(string email, string senha, CancellationToken ct = default);
 
     /// <summary>
-    /// Sonda GET /admin/metrics com o token recém-emitido: 200 = admin, 401/403 = não-admin.
-    /// A API não devolve "is_admin" no login, então essa é a forma de saber.
+    /// Sonda GET /admin/metrics com o token recém-emitido: 200 = admin (devolve as métricas, que o
+    /// Dashboard reaproveita), 401/403 = não-admin (null). A API não devolve "is_admin" no login,
+    /// então essa é a forma de saber.
     /// </summary>
-    Task<bool> IsAdminAsync(string accessToken, CancellationToken ct = default);
+    Task<DashboardMetrics?> ProbeAdminAsync(string accessToken, CancellationToken ct = default);
 
     /// <summary>POST /auth/refresh — renova access token.</summary>
     Task<LoginResponse> RefreshAsync(string refreshToken, CancellationToken ct = default);

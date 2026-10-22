@@ -1,4 +1,5 @@
 @page "/admin/carteiras"
+@inject PageStateCache PageState
 @inject IWalletAdminService WalletService
 @inject IUserAdminService UserAdminService
 
@@ -346,12 +347,12 @@
             : new(tipo ?? "Entrada", Icons.Material.Filled.ArrowDownward, "--mud-palette-success-rgb"),
     };
 
-    private readonly UsuarioListFilter _filter = new() { Limit = 20 };
+    private UsuarioListFilter _filter = new() { Limit = 20 };
     private List<UsuarioListItem> _items = new();
     private bool _loading, _hasMore, _loadedOnce;
     private string? _error;
     private int _loadVersion;
-    private readonly Stack<string?> _history = new();
+    private Stack<string?> _history = new();
     private string? _nextCursor;
     private int _pageIndex;
 
@@ -366,7 +367,7 @@
 
     private bool HasFilters => !string.IsNullOrWhiteSpace(_filter.Search) || _filter.TipoUsuario is not null;
 
-    protected override Task OnInitializedAsync() => LoadAsync(reset: true);
+    protected override Task OnInitializedAsync() => LoadAsync(reset: !RestoreState());
 
     private async Task LoadAsync(bool reset)
     {
@@ -383,6 +384,7 @@
             _hasMore = result.HasMore;
             _nextCursor = result.NextCursor;
             _loadedOnce = true;
+            SaveState();
         }
         catch (Exception ex)
         {
@@ -497,4 +499,22 @@
         "AMBOS" => "Cliente e prestador",
         _ => tipo,
     };
+
+    // Ao voltar para a tela, mostra na hora o último estado (dados, filtro e página) e atualiza
+    // em segundo plano — cada chamada à API leva mais de 1 s.
+    private bool RestoreState()
+    {
+        if (!PageState.TryGet<ListSnapshot<UsuarioListItem, UsuarioListFilter>>("wallets", out var s)) return false;
+        _filter = s.Filter;
+        _items = s.Items;
+        _hasMore = s.HasMore;
+        _nextCursor = s.NextCursor;
+        _pageIndex = s.PageIndex;
+        _history = s.History;
+        _loadedOnce = true;
+        return true;
+    }
+
+    private void SaveState() =>
+        PageState.Set("wallets", new ListSnapshot<UsuarioListItem, UsuarioListFilter>(_filter, _items, _hasMore, _nextCursor, _pageIndex, _history));
 }

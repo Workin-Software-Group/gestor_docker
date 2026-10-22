@@ -16,7 +16,7 @@ namespace WorkinGestor.Infrastructure.Api;
 /// </summary>
 public sealed class WorkinApiClient
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         Converters =

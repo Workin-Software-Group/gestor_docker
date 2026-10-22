@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using WorkinGestor.Application.Auth;
 using WorkinGestor.Application.AuditLog;
 using WorkinGestor.Application.Categories;
@@ -67,7 +68,9 @@ public static class DependencyInjection
         // Serviços de domínio
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IProfileService, ProfileService>();
-        services.AddScoped<IMetricsService, MetricsService>();
+        // Concreto + interface na mesma instância: o login guarda nele as métricas da sondagem de admin.
+        services.AddScoped<MetricsService>();
+        services.AddScoped<IMetricsService>(sp => sp.GetRequiredService<MetricsService>());
         services.AddScoped<IUserAdminService, UserAdminService>();
         services.AddScoped<IKycService, KycService>();
         services.AddScoped<IDisputeService, DisputeService>();
@@ -82,7 +85,12 @@ public static class DependencyInjection
         services.AddScoped<IWalletAdminService, WalletAdminService>();
 
         // AuthenticationStateProvider customizado
-        services.AddScoped<WorkinAuthStateProvider>();
+        services.AddScoped(sp => new WorkinAuthStateProvider(
+            sp.GetRequiredService<IAuthService>(),
+            sp.GetRequiredService<ITokenStorage>(),
+            sp.GetRequiredService<IKycService>(),
+            sp.GetRequiredService<MetricsService>(),
+            sp.GetRequiredService<ILogger<WorkinAuthStateProvider>>()));
         services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<WorkinAuthStateProvider>());
 
         return services;

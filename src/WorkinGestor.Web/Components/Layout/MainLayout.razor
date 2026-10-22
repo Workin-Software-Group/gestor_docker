@@ -6,6 +6,8 @@
 @inject WorkinApiClient Api
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject PagePrefetcher Prefetcher
+@inject PageStateCache PageState
 
 <MudThemeProvider Theme="@WorkinTheme.Theme" IsDarkMode="@_isDarkMode" />
 <MudPopoverProvider />
@@ -115,6 +117,10 @@
             _isDarkMode = savedTheme == "dark";
             await Unread.RefreshAsync();
             StateHasChanged();
+
+            // Pré-carrega a primeira página de cada tela em segundo plano (sem bloquear a tela atual).
+            var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+            if (auth.User.IsInRole("Admin")) _ = Prefetcher.StartAsync();
         }
     }
 
@@ -129,6 +135,7 @@
         _ = InvokeAsync(async () =>
         {
             await AuthStateProvider.ForceSignOutAsync();
+            ClearPageState();
             Snackbar.Add("Sessão expirada ou acesso negado. Faça login novamente.", Severity.Warning);
             Navigation.NavigateTo("/login", forceLoad: false);
         });
@@ -145,9 +152,16 @@
 
     private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
 
+    private void ClearPageState()
+    {
+        PageState.Clear();
+        Prefetcher.Reset();
+    }
+
     private async Task HandleLogout()
     {
         await AuthStateProvider.SignOutAsync();
+        ClearPageState();
         Navigation.NavigateTo("/login", forceLoad: false);
     }
 }

@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
 using WorkinGestor.Application.Auth;
+using System.Net.Http.Json;
 using WorkinGestor.Application.Common;
+using WorkinGestor.Application.Metrics;
 using WorkinGestor.Infrastructure.Api;
 
 namespace WorkinGestor.Infrastructure.Auth;
@@ -14,7 +16,7 @@ internal sealed class AuthService : IAuthService
     public Task<LoginResponse> LoginAsync(string email, string senha, CancellationToken ct = default)
         => _api.PostAsync<LoginResponse>("auth/login", new { email, senha }, ct);
 
-    public async Task<bool> IsAdminAsync(string accessToken, CancellationToken ct = default)
+    public async Task<DashboardMetrics?> ProbeAdminAsync(string accessToken, CancellationToken ct = default)
     {
         // SendRawAsync em vez de GetAsync: um 403 aqui é resposta esperada, não sessão expirada —
         // não pode disparar o OnUnauthorized do WorkinApiClient.
@@ -22,8 +24,12 @@ internal sealed class AuthService : IAuthService
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         using var response = await _api.SendRawAsync(request, ct);
 
-        if (response.IsSuccessStatusCode) return true;
-        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return false;
+        if (response.IsSuccessStatusCode)
+        {
+            var envelope = await response.Content.ReadFromJsonAsync<ApiResponse<DashboardMetrics>>(WorkinApiClient.JsonOptions, ct);
+            return envelope?.Data ?? new DashboardMetrics();
+        }
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return null;
         throw new ApiException(response.StatusCode, "HTTP_ERROR",
             $"Não foi possível verificar a permissão de administrador (HTTP {(int)response.StatusCode}).");
     }

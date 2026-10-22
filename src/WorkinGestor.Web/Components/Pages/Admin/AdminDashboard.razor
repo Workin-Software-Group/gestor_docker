@@ -1,6 +1,7 @@
 @namespace WorkinGestor.Web.Components.Pages.Admin
 @implements IDisposable
 @inject IMetricsService MetricsService
+@inject PageStateCache PageState
 
 <div class="dash-header">
     <div>
@@ -515,8 +516,18 @@ else if (_metrics is not null)
         _ticker = new System.Threading.Timer(_ => InvokeAsync(StateHasChanged), null,
             TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
 
+        // Ao voltar para o Dashboard, mostra na hora as últimas métricas e atualiza em segundo plano.
+        if (PageState.TryGet<DashboardSnapshot>("dashboard", out var cached))
+        {
+            _metrics = cached.Metrics;
+            _loadedAt = cached.LoadedAt;
+            BuildChartData();
+        }
+
         await LoadAsync();
     }
+
+    private sealed record DashboardSnapshot(DashboardMetrics Metrics, DateTime LoadedAt);
 
     private async Task LoadAsync()
     {
@@ -526,6 +537,7 @@ else if (_metrics is not null)
         {
             _metrics = await MetricsService.GetDashboardAsync();
             _loadedAt = DateTime.Now;
+            PageState.Set("dashboard", new DashboardSnapshot(_metrics, _loadedAt.Value));
             BuildChartData();
         }
         catch (ApiException ex)

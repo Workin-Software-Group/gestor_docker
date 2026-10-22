@@ -22,6 +22,10 @@ builder.Services.AddWorkinInfrastructure(builder.Configuration);
 // Contador de notificações não lidas compartilhado entre o sino da AppBar e a tela de Notificações
 builder.Services.AddScoped<UnreadNotificationsState>();
 
+// Último estado de cada tela, para reabrir na hora em vez de recarregar do zero
+builder.Services.AddScoped<PageStateCache>();
+builder.Services.AddScoped<PagePrefetcher>();
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())

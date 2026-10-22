@@ -2,6 +2,7 @@
 @using System.Globalization
 @using System.Text
 @inject ICategoryService CategoryService
+@inject PageStateCache PageState
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 
@@ -280,7 +281,16 @@
         return $"background: rgba(var(--mud-palette-{p}-rgb), 0.15); color: rgb(var(--mud-palette-{p}-rgb));";
     }
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override Task OnInitializedAsync()
+    {
+        // Ao voltar para a tela, mostra na hora a última lista e atualiza em segundo plano.
+        if (PageState.TryGet<List<CategoryItem>>("categories", out var cached))
+        {
+            _items = cached;
+            _loadedOnce = true;
+        }
+        return LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
@@ -290,6 +300,7 @@
         {
             _items = (await CategoryService.ListAllAsync()).ToList();
             _loadedOnce = true;
+            PageState.Set("categories", _items);
         }
         catch (Exception ex) { _error = ex.Message; _items = new(); }
         finally { _loading = false; }

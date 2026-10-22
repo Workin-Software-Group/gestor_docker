@@ -1,4 +1,5 @@
 @page "/admin/avaliacoes"
+@inject PageStateCache PageState
 @inject IReviewAdminService ReviewService
 
 <PageTitle>Avaliações · Workin Gestor</PageTitle>
@@ -207,12 +208,12 @@
 @code {
     private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
 
-    private readonly ReviewListFilter _filter = new() { Limit = 20 };
+    private ReviewListFilter _filter = new() { Limit = 20 };
     private List<ReviewListItem> _items = new();
     private bool _loading, _hasMore, _loadedOnce;
     private string? _error;
     private int _loadVersion;
-    private readonly Stack<string?> _history = new();
+    private Stack<string?> _history = new();
     private string? _nextCursor;
     private int _pageIndex;
 
@@ -224,7 +225,7 @@
     protected override async Task OnInitializedAsync()
     {
         if (string.Equals(FiltroQuery, "negativas", StringComparison.OrdinalIgnoreCase)) _filter.NotaMax = 2;
-        await LoadAsync(reset: true);
+        await LoadAsync(reset: !(string.IsNullOrWhiteSpace(FiltroQuery) && RestoreState()));
     }
 
     private async Task LoadAsync(bool reset)
@@ -242,6 +243,7 @@
             _hasMore = result.HasMore;
             _nextCursor = result.NextCursor;
             _loadedOnce = true;
+            SaveState();
         }
         catch (Exception ex)
         {
@@ -289,4 +291,22 @@
         _pageIndex--;
         await LoadAsync(reset: false);
     }
+
+    // Ao voltar para a tela, mostra na hora o último estado (dados, filtro e página) e atualiza
+    // em segundo plano — cada chamada à API leva mais de 1 s.
+    private bool RestoreState()
+    {
+        if (!PageState.TryGet<ListSnapshot<ReviewListItem, ReviewListFilter>>("reviews", out var s)) return false;
+        _filter = s.Filter;
+        _items = s.Items;
+        _hasMore = s.HasMore;
+        _nextCursor = s.NextCursor;
+        _pageIndex = s.PageIndex;
+        _history = s.History;
+        _loadedOnce = true;
+        return true;
+    }
+
+    private void SaveState() =>
+        PageState.Set("reviews", new ListSnapshot<ReviewListItem, ReviewListFilter>(_filter, _items, _hasMore, _nextCursor, _pageIndex, _history));
 }

@@ -13,19 +13,27 @@ internal sealed class ProtectedSessionTokenStorage : ITokenStorage
 
     private readonly ProtectedSessionStorage _storage;
 
+    // Cópia em memória do access token: toda chamada à API precisa dele, e ler do sessionStorage
+    // custa uma ida e volta ao navegador. O serviço é scoped (um por circuito), então não vaza
+    // entre usuários.
+    private string? _accessToken;
+
     public ProtectedSessionTokenStorage(ProtectedSessionStorage storage) => _storage = storage;
 
     public async Task SetAsync(string accessToken, string refreshToken, UsuarioBasico usuario)
     {
         await _storage.SetAsync(KeyAccessToken, accessToken);
+        _accessToken = accessToken;
         await _storage.SetAsync(KeyRefreshToken, refreshToken);
         await _storage.SetAsync(KeyUsuario, JsonSerializer.Serialize(usuario));
     }
 
     public async Task<string?> GetAccessTokenAsync()
     {
+        if (_accessToken is not null) return _accessToken;
         var r = await _storage.GetAsync<string>(KeyAccessToken);
-        return r.Success ? r.Value : null;
+        _accessToken = r.Success ? r.Value : null;
+        return _accessToken;
     }
 
     public async Task<string?> GetRefreshTokenAsync()
@@ -53,6 +61,7 @@ internal sealed class ProtectedSessionTokenStorage : ITokenStorage
 
     public async Task ClearAsync()
     {
+        _accessToken = null;
         await _storage.DeleteAsync(KeyAccessToken);
         await _storage.DeleteAsync(KeyRefreshToken);
         await _storage.DeleteAsync(KeyUsuario);

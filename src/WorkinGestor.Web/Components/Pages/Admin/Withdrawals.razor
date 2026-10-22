@@ -1,4 +1,5 @@
 @page "/admin/withdrawals"
+@inject PageStateCache PageState
 @using static WorkinGestor.Web.Components.ProcessWithdrawalDialog
 @inject IWithdrawalService WithdrawalService
 @inject ISnackbar Snackbar
@@ -226,20 +227,20 @@
     private static bool IsLate(WithdrawalListItem w) =>
         IsPending(w) && w.SolicitadoEm is not null && (DateTime.Now - RelativeTime.ToLocal(w.SolicitadoEm.Value)).TotalDays > 3;
 
-    private readonly WithdrawalListFilter _filter = new() { Limit = 20 };
+    private WithdrawalListFilter _filter = new() { Limit = 20 };
     private List<WithdrawalListItem> _items = new();
     private bool _loading, _hasMore, _loadedOnce;
     private string? _error;
     private int _loadVersion;
     private string? _processingId;
     private string? _flashId;
-    private readonly Stack<string?> _history = new();
+    private Stack<string?> _history = new();
     private string? _nextCursor;
     private int _pageIndex;
 
     private List<WithdrawalListItem> PendingOnPage => _items.Where(IsPending).ToList();
 
-    protected override Task OnInitializedAsync() => LoadAsync(reset: true);
+    protected override Task OnInitializedAsync() => LoadAsync(reset: !RestoreState());
 
     private async Task LoadAsync(bool reset)
     {
@@ -256,6 +257,7 @@
             _hasMore = result.HasMore;
             _nextCursor = result.NextCursor;
             _loadedOnce = true;
+            SaveState();
         }
         catch (Exception ex)
         {
@@ -343,4 +345,22 @@
         catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
         finally { _processingId = null; }
     }
+
+    // Ao voltar para a tela, mostra na hora o último estado (dados, filtro e página) e atualiza
+    // em segundo plano — cada chamada à API leva mais de 1 s.
+    private bool RestoreState()
+    {
+        if (!PageState.TryGet<ListSnapshot<WithdrawalListItem, WithdrawalListFilter>>("withdrawals", out var s)) return false;
+        _filter = s.Filter;
+        _items = s.Items;
+        _hasMore = s.HasMore;
+        _nextCursor = s.NextCursor;
+        _pageIndex = s.PageIndex;
+        _history = s.History;
+        _loadedOnce = true;
+        return true;
+    }
+
+    private void SaveState() =>
+        PageState.Set("withdrawals", new ListSnapshot<WithdrawalListItem, WithdrawalListFilter>(_filter, _items, _hasMore, _nextCursor, _pageIndex, _history));
 }
