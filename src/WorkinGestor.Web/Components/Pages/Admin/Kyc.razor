@@ -59,7 +59,7 @@
                 <MudIcon Icon="@Icons.Material.Filled.FormatListNumbered" Size="Size.Small" />
                 <span>
                     <strong>@_items.Count@(_hasMore ? "+" : "")</strong> aguardando análise ·
-                    ordem de chegada, mais antigas primeiro
+                    mais recentes primeiro
                 </span>
             </div>
 
@@ -91,16 +91,15 @@
                             }
                         </div>
 
-                        <div class="kyc-files">
-                            <span class="kyc-file @(string.IsNullOrEmpty(item.DocumentoUrl) ? "kyc-file-missing" : "")">
-                                <MudIcon Icon="@(string.IsNullOrEmpty(item.DocumentoUrl) ? Icons.Material.Filled.RemoveCircleOutline : Icons.Material.Filled.Description)" Style="font-size: 16px;" />
-                                Documento
-                            </span>
-                            <span class="kyc-file @(string.IsNullOrEmpty(item.SelfieUrl) ? "kyc-file-missing" : "")">
-                                <MudIcon Icon="@(string.IsNullOrEmpty(item.SelfieUrl) ? Icons.Material.Filled.RemoveCircleOutline : Icons.Material.Filled.AccountBox)" Style="font-size: 16px;" />
-                                Selfie
-                            </span>
-                        </div>
+                        @if (item.ReenvioNecessario)
+                        {
+                            <div class="kyc-files">
+                                <span class="kyc-file kyc-file-missing">
+                                    <MudIcon Icon="@Icons.Material.Filled.RemoveCircleOutline" Style="font-size: 16px;" />
+                                    Arquivos antigos: o usuário precisa reenviar
+                                </span>
+                            </div>
+                        }
 
                         <div class="kyc-actions">
                             <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"

@@ -20,11 +20,23 @@ internal sealed class WithdrawalService : IWithdrawalService
         return _api.GetPagedAsync<WithdrawalListItem>("admin/withdrawals?" + string.Join("&", query), ct);
     }
 
-    public Task<WithdrawalListItem> ProcessAsync(
-        string withdrawalId, string status, string? codigoTransferencia, string? motivoFalha,
-        CancellationToken ct = default)
+    public Task<WithdrawalListItem> ApproveAsync(string withdrawalId, string motivo, CancellationToken ct = default)
         => _api.PatchAsync<WithdrawalListItem>(
-            $"admin/withdrawals/{Uri.EscapeDataString(withdrawalId)}/process",
-            new { status, codigo_transferencia = codigoTransferencia, motivo_falha = motivoFalha },
+            $"admin/withdrawals/{Uri.EscapeDataString(withdrawalId)}/approve",
+            new { motivo },
+            ct);
+
+    public Task<WithdrawalListItem> CompleteAsync(
+        string withdrawalId, string codigoTransferencia, string? motivo, CancellationToken ct = default)
+        => _api.PatchAsync<WithdrawalListItem>(
+            $"admin/withdrawals/{Uri.EscapeDataString(withdrawalId)}/complete",
+            new { codigo_transferencia = codigoTransferencia, motivo },
+            ct);
+
+    public Task<WithdrawalListItem> RejectAsync(
+        string withdrawalId, string status, string motivo, CancellationToken ct = default)
+        => _api.PatchAsync<WithdrawalListItem>(
+            $"admin/withdrawals/{Uri.EscapeDataString(withdrawalId)}/reject",
+            new { status, motivo },
             ct);
 }

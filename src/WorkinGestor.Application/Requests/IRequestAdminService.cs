@@ -9,5 +9,5 @@ public interface IRequestAdminService
     Task<PagedResult<RequestListItem>> ListAsync(RequestListFilter filter, CancellationToken ct = default);
 
     /// <summary>PATCH /admin/requests/{id}/cancel — cancela uma solicitação travada.</summary>
-    Task CancelAsync(string requestId, CancellationToken ct = default);
+    Task CancelAsync(string requestId, string motivo, CancellationToken ct = default);
 }

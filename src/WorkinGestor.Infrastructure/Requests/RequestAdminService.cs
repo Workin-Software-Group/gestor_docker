@@ -20,6 +20,6 @@ internal sealed class RequestAdminService : IRequestAdminService
         return _api.GetPagedAsync<RequestListItem>("admin/requests?" + string.Join("&", query), ct);
     }
 
-    public Task CancelAsync(string requestId, CancellationToken ct = default)
-        => _api.PatchAsync<object>($"admin/requests/{Uri.EscapeDataString(requestId)}/cancel", null, ct);
+    public Task CancelAsync(string requestId, string motivo, CancellationToken ct = default)
+        => _api.PatchAsync<object>($"admin/requests/{Uri.EscapeDataString(requestId)}/cancel", new { motivo }, ct);
 }

@@ -358,7 +358,7 @@
 
         try
         {
-            await DisputeService.ResolveAsync(item.Id, data.Resolucao, data.PercentualCliente, data.Observacao);
+            await DisputeService.ResolveAsync(item.Id, data.Resolucao, data.PercentualCliente, data.Observacao, data.DestinoReembolso);
             item.Status = "FINALIZADA";
             Snackbar.Add("Disputa resolvida.", Severity.Success);
         }

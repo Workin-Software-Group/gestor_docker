@@ -1,89 +1,22 @@
 @page "/admin/carteiras"
 @inject IWalletAdminService WalletService
-@inject ISnackbar Snackbar
+@inject IUserAdminService UserAdminService
 
 <PageTitle>Carteiras · Workin Gestor</PageTitle>
 
 <AuthorizeView Roles="Admin">
     <Authorized>
         <AdminBreadcrumb Current="Carteiras" />
-        <PageHeader Title="Carteiras" Subtitle="Saldo de cada usuário na plataforma — confira com Saques e Transações na conciliação." />
-
-        @* ---------- totais da plataforma inteira ---------- *@
-        <div class="wl-summary">
-            @if (_summary is null && _summaryError is null)
-            {
-                @for (var i = 0; i < 4; i++)
-                {
-                    <div class="wl-stat"><MudSkeleton Width="55%" /><MudSkeleton Width="70%" Height="34px" /><MudSkeleton Width="45%" /></div>
-                }
-            }
-            else if (_summary is null)
-            {
-                <MudAlert Severity="Severity.Warning" Dense="true" Style="grid-column: 1 / -1;">
-                    Não foi possível carregar os totais (@_summaryError). A lista abaixo continua disponível.
-                </MudAlert>
-            }
-            else
-            {
-                <div class="wl-stat">
-                    <span class="wl-stat-label"><MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" Style="font-size: 15px;" /> Disponível</span>
-                    <span class="wl-stat-value">@_summary.TotalDisponivel.ToString("C", PtBr)</span>
-                    <span class="wl-stat-hint">Pode ser sacado pelos usuários</span>
-                </div>
-                <div class="wl-stat">
-                    <span class="wl-stat-label"><MudIcon Icon="@Icons.Material.Filled.Lock" Style="font-size: 15px;" /> Retido em escrow</span>
-                    <span class="wl-stat-value">@_summary.TotalBloqueado.ToString("C", PtBr)</span>
-                    <span class="wl-stat-hint">Liberado quando a OS é finalizada</span>
-                </div>
-                <a class="wl-stat wl-stat-link @(_summary.SaquesPendentes > 0 ? "wl-stat-warn" : "")" href="/admin/withdrawals">
-                    <span class="wl-stat-label"><MudIcon Icon="@Icons.Material.Filled.PendingActions" Style="font-size: 15px;" /> Saques a pagar</span>
-                    <span class="wl-stat-value">@_summary.SaquesPendentesValor.ToString("C", PtBr)</span>
-                    <span class="wl-stat-hint">
-                        @(_summary.SaquesPendentes == 0 ? "Nenhum pendente" : $"{_summary.SaquesPendentes} pedido(s) · abrir Saques ›")
-                    </span>
-                </a>
-                <div class="wl-stat">
-                    <span class="wl-stat-label"><MudIcon Icon="@Icons.Material.Filled.People" Style="font-size: 15px;" /> Carteiras com saldo</span>
-                    <span class="wl-stat-value">@_summary.ComSaldo <small>de @_summary.Carteiras</small></span>
-                    <span class="wl-stat-hint">Disponível ou retido maior que zero</span>
-                </div>
-
-                @if (_summary.CarteirasSemDono > 0 || _summary.UsuariosComMaisDeUmaCarteira > 0)
-                {
-                    <div class="wl-integrity">
-                        <MudIcon Icon="@Icons.Material.Filled.ReportProblem" Size="Size.Small" />
-                        <span>
-                            <strong>Inconsistências no banco:</strong>
-                            @if (_summary.CarteirasSemDono > 0)
-                            {
-                                <span>@_summary.CarteirasSemDono carteira(s) sem dono (usuário inexistente) — ficam fora da lista e dos totais acima.</span>
-                            }
-                            @if (_summary.UsuariosComMaisDeUmaCarteira > 0)
-                            {
-                                <span>@_summary.UsuariosComMaisDeUmaCarteira usuário(s) com mais de uma carteira.</span>
-                            }
-                        </span>
-                    </div>
-                }
-            }
-        </div>
+        <PageHeader Title="Carteiras" Subtitle="Busque um usuário para ver o saldo e o extrato da carteira dele — confira com Saques e Transações na conciliação." />
 
         <div class="list-panel">
             <div class="list-toolbar">
-                <MudToggleGroup T="string" Value="@SaldoKey" ValueChanged="@OnSaldoChangedAsync"
-                                Size="Size.Small" Color="Color.Primary" Outlined="true" CheckMark="false" Class="list-toggle">
-                    <MudToggleItem Value="@("todas")" Text="Todas" />
-                    <MudToggleItem Value="@("com")" Text="Com saldo" />
-                    <MudToggleItem Value="@("zeradas")" Text="Zeradas" />
-                </MudToggleGroup>
-
-                <MudTextField T="string" @bind-Value="_filter.Search" Placeholder="Buscar por nome ou e-mail…"
+                <MudTextField T="string" @bind-Value="_filter.Search" Placeholder="Buscar por nome, e-mail, CPF ou telefone…"
                               Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
                               Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                               DebounceInterval="400" OnDebounceIntervalElapsed="@(_ => LoadAsync(reset: true))"
                               OnClearButtonClick="@(_ => LoadAsync(reset: true))"
-                              Class="list-search" aria-label="Buscar por nome ou e-mail" />
+                              Class="list-search" aria-label="Buscar usuário" />
 
                 <MudSelect T="string?" Value="@_filter.TipoUsuario" ValueChanged="@OnTipoChangedAsync"
                            Placeholder="Todos os tipos" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
@@ -97,7 +30,7 @@
                 <MudTooltip Text="Recarregar">
                     <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
                                    Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
-                                   OnClick="@ReloadAllAsync" aria-label="Recarregar" />
+                                   OnClick="@(() => LoadAsync(reset: false))" aria-label="Recarregar" />
                 </MudTooltip>
             </div>
 
@@ -105,8 +38,8 @@
             {
                 <div class="list-error">
                     <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
-                    <span>Erro ao carregar carteiras: @_error</span>
-                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@ReloadAllAsync">
+                    <span>Erro ao carregar usuários: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => LoadAsync(reset: false))">
                         Tentar novamente
                     </MudButton>
                 </div>
@@ -119,8 +52,6 @@
                         <div class="list-skeleton-row">
                             <MudSkeleton SkeletonType="SkeletonType.Circle" Width="34px" Height="34px" />
                             <div style="flex: 2;"><MudSkeleton Width="45%" /><MudSkeleton Width="60%" /></div>
-                            <MudSkeleton Width="80px" />
-                            <MudSkeleton Width="80px" />
                             <MudSkeleton Width="90px" />
                         </div>
                     }
@@ -130,117 +61,90 @@
             {
                 <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Breakpoint="Breakpoint.Sm"
                           Loading="@_loading" LoadingProgressColor="Color.Primary" Context="row"
-                          Class="list-table" RowClassFunc="@((w, _) => "list-row list-row-clickable" + (w.Total > 0 ? "" : " wl-row-zero"))"
-                          OnRowClick="@(async (TableRowClickEventArgs<WalletListItem> e) => { if (e.Item is not null) await OpenStatementAsync(e.Item); })">
+                          Class="list-table" RowClassFunc="@((_, _) => "list-row list-row-clickable")"
+                          OnRowClick="@(async (TableRowClickEventArgs<UsuarioListItem> e) => { if (e.Item is not null) await OpenWalletAsync(e.Item); })">
                     <HeaderContent>
                         <MudTh>Usuário</MudTh>
                         <MudTh>Tipo</MudTh>
-                        <MudTh Style="text-align:right;">Disponível</MudTh>
-                        <MudTh Style="text-align:right;">Retido</MudTh>
-                        <MudTh Style="text-align:right;">Total</MudTh>
-                        <MudTh>Último movimento</MudTh>
-                        <MudTh Style="width: 48px;"><span class="sr-only">Extrato</span></MudTh>
+                        <MudTh Style="width: 48px;"><span class="sr-only">Carteira</span></MudTh>
                     </HeaderContent>
                     <RowTemplate>
                         <MudTd DataLabel="Usuário">
                             <div class="wl-owner">
-                                <span class="wl-avatar">@Initials(row.Usuario.Nome)</span>
+                                <span class="wl-avatar">@Initials(row.Nome)</span>
                                 <div class="wl-owner-text">
                                     <span class="wl-owner-name">
-                                        <MudHighlighter Text="@row.Usuario.Nome" HighlightedText="@_filter.Search" />
-                                        @if (!row.Usuario.IsAtivo)
+                                        <MudHighlighter Text="@row.Nome" HighlightedText="@_filter.Search" />
+                                        @if (!row.IsAtivo)
                                         {
                                             <MudChip T="string" Size="Size.Small" Class="my-0 ml-1">Inativo</MudChip>
                                         }
                                     </span>
-                                    <span class="wl-owner-email"><MudHighlighter Text="@row.Usuario.Email" HighlightedText="@_filter.Search" /></span>
+                                    <span class="wl-owner-email"><MudHighlighter Text="@row.Email" HighlightedText="@_filter.Search" /></span>
                                 </div>
                             </div>
                         </MudTd>
                         <MudTd DataLabel="Tipo">
-                            <MudChip T="string" Size="Size.Small" Color="@TipoColor(row.Usuario.TipoUsuario)" Class="my-0">@TipoLabel(row.Usuario.TipoUsuario)</MudChip>
+                            <MudChip T="string" Size="Size.Small" Color="@TipoColor(row.TipoUsuario)" Class="my-0">@TipoLabel(row.TipoUsuario)</MudChip>
                         </MudTd>
-                        <MudTd DataLabel="Disponível" Style="text-align:right;"><span class="wl-money">@row.Saldo.ToString("C", PtBr)</span></MudTd>
-                        <MudTd DataLabel="Retido" Style="text-align:right;">
-                            <span class="wl-money @(row.SaldoBloqueado > 0 ? "wl-money-locked" : "")">@row.SaldoBloqueado.ToString("C", PtBr)</span>
-                        </MudTd>
-                        <MudTd DataLabel="Total" Style="text-align:right;"><strong class="wl-money">@row.Total.ToString("C", PtBr)</strong></MudTd>
-                        <MudTd DataLabel="Último movimento">
-                            @if (row.UltimoMovimentoEm is null)
-                            {
-                                <span class="wl-muted">Nenhum</span>
-                            }
-                            else
-                            {
-                                <RelativeTime Value="@row.UltimoMovimentoEm" />
-                            }
-                        </MudTd>
-                        <MudTd DataLabel="Extrato" Style="text-align:right;">
-                            <MudTooltip Text="Ver extrato">
-                                <MudIconButton Icon="@Icons.Material.Filled.ReceiptLong" Size="Size.Small"
-                                               OnClick="@(() => OpenStatementAsync(row))" aria-label="@($"Ver extrato de {row.Usuario.Nome}")" />
+                        <MudTd DataLabel="Carteira" Style="text-align:right;">
+                            <MudTooltip Text="Ver carteira">
+                                <MudIconButton Icon="@Icons.Material.Filled.AccountBalanceWallet" Size="Size.Small"
+                                               OnClick="@(() => OpenWalletAsync(row))" aria-label="@($"Ver carteira de {row.Nome}")" />
                             </MudTooltip>
                         </MudTd>
                     </RowTemplate>
                     <NoRecordsContent>
-                        <EmptyState Icon="@Icons.Material.Filled.AccountBalanceWallet"
-                                    Text="@(HasFilters ? "Nenhuma carteira com esses filtros." : "Nenhuma carteira encontrada.")" />
+                        <EmptyState Icon="@Icons.Material.Filled.PersonSearch"
+                                    Text="@(HasFilters ? "Nenhum usuário com esses filtros." : "Nenhum usuário encontrado.")" />
                     </NoRecordsContent>
                 </MudTable>
 
                 <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit" PageSizeChanged="@OnPageSizeChangedAsync"
-                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="carteiras"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="usuários"
                                OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
             }
         </div>
 
-        @* ---------- extrato (painel lateral) ---------- *@
-        <MudDrawer @bind-Open="_statementOpen" Anchor="Anchor.End" Variant="DrawerVariant.Temporary"
+        @* ---------- carteira + extrato (painel lateral) ---------- *@
+        <MudDrawer @bind-Open="_walletOpen" Anchor="Anchor.End" Variant="DrawerVariant.Temporary"
                    Width="460px" Elevation="8" Overlay="true" Class="wl-drawer">
             @if (_selected is not null)
             {
                 <div class="wl-drawer-head">
                     <div class="wl-owner">
-                        <span class="wl-avatar wl-avatar-lg">@Initials(_selected.Usuario.Nome)</span>
+                        <span class="wl-avatar wl-avatar-lg">@Initials(_selected.Nome)</span>
                         <div class="wl-owner-text">
-                            <span class="wl-drawer-eyebrow">Extrato da carteira</span>
-                            <span class="wl-owner-name">@_selected.Usuario.Nome</span>
-                            <span class="wl-owner-email"><CopyableText Value="@_selected.Usuario.Email" MaxLength="0" Mono="false" Label="E-mail" /></span>
+                            <span class="wl-drawer-eyebrow">Carteira</span>
+                            <span class="wl-owner-name">@_selected.Nome</span>
+                            <span class="wl-owner-email"><CopyableText Value="@_selected.Email" MaxLength="0" Mono="false" Label="E-mail" /></span>
                         </div>
                     </div>
                     <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
-                                   OnClick="@(() => _statementOpen = false)" aria-label="Fechar extrato" />
+                                   OnClick="@(() => _walletOpen = false)" aria-label="Fechar carteira" />
                 </div>
 
                 <div class="wl-drawer-body">
-                    <div class="wl-balances">
-                        <div>
-                            <span>Disponível</span>
-                            <strong>@_selected.Saldo.ToString("C", PtBr)</strong>
-                        </div>
-                        <div>
-                            <span>Retido</span>
-                            <strong class="@(_selected.SaldoBloqueado > 0 ? "wl-money-locked" : "")">@_selected.SaldoBloqueado.ToString("C", PtBr)</strong>
-                        </div>
-                        <div>
-                            <span>Total</span>
-                            <strong>@_selected.Total.ToString("C", PtBr)</strong>
-                        </div>
-                    </div>
-
-                    <span class="wl-section-title">Movimentações</span>
-
-                    @if (_statementError is not null)
+                    @if (_walletError is not null)
                     {
                         <MudAlert Severity="Severity.Error" Dense="true">
-                            Erro ao carregar o extrato: @_statementError
-                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => OpenStatementAsync(_selected))">
+                            Erro ao carregar a carteira: @_walletError
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => OpenWalletAsync(_selected))">
                                 Tentar novamente
                             </MudButton>
                         </MudAlert>
                     }
-                    else if (_statementLoading && _movements.Count == 0)
+                    else if (_noWallet)
                     {
+                        <div class="wl-empty">
+                            <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" Size="Size.Large" />
+                            <span>Este usuário ainda não tem carteira.</span>
+                            <small>A carteira é criada na primeira movimentação (liberação de pagamento, reembolso ou ajuste).</small>
+                        </div>
+                    }
+                    else if (_wallet is null)
+                    {
+                        <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="64px" Class="rounded-lg" />
                         @for (var i = 0; i < 4; i++)
                         {
                             <div class="wl-mov">
@@ -250,54 +154,74 @@
                             </div>
                         }
                     }
-                    else if (_movements.Count == 0)
-                    {
-                        <div class="wl-empty">
-                            <MudIcon Icon="@Icons.Material.Filled.ReceiptLong" Size="Size.Large" />
-                            <span>Nenhuma movimentação nesta carteira ainda.</span>
-                            @if (_selected.SaldoBloqueado > 0)
-                            {
-                                <small>O valor retido vem de pagamentos em escrow, que só geram movimento quando são liberados.</small>
-                            }
-                        </div>
-                    }
                     else
                     {
-                        <ul class="wl-movs">
-                            @foreach (var m in _movements)
-                            {
-                                var info = MovInfo(m.Tipo, m.Valor);
-                                <li class="wl-mov">
-                                    <span class="wl-mov-icon" style="@($"--mv-rgb: var({info.RgbVar});")">
-                                        <MudIcon Icon="@info.Icon" Size="Size.Small" />
-                                    </span>
-                                    <div class="wl-mov-text">
-                                        <strong>@info.Label</strong>
-                                        @if (!string.IsNullOrWhiteSpace(m.Descricao))
-                                        {
-                                            <span>@m.Descricao</span>
-                                        }
-                                        <span class="wl-muted"><RelativeTime Value="@m.CriadoEm" /></span>
-                                    </div>
-                                    <div class="wl-mov-amounts">
-                                        <strong class="@(m.Valor < 0 ? "wl-neg" : "wl-pos")">
-                                            @(m.Valor is null ? "—" : (m.Valor > 0 ? "+" : "−") + Math.Abs(m.Valor.Value).ToString("C", PtBr))
-                                        </strong>
-                                        @if (m.SaldoApos is not null)
-                                        {
-                                            <span class="wl-muted">saldo @m.SaldoApos.Value.ToString("C", PtBr)</span>
-                                        }
-                                    </div>
-                                </li>
-                            }
-                        </ul>
+                        <div class="wl-balances">
+                            <div>
+                                <span>Disponível</span>
+                                <strong>@_wallet.Saldo.ToString("C", PtBr)</strong>
+                            </div>
+                            <div>
+                                <span>Retido</span>
+                                <strong class="@(_wallet.SaldoBloqueado > 0 ? "wl-money-locked" : "")">@_wallet.SaldoBloqueado.ToString("C", PtBr)</strong>
+                            </div>
+                            <div>
+                                <span>Total</span>
+                                <strong>@_wallet.Total.ToString("C", PtBr)</strong>
+                            </div>
+                        </div>
 
-                        @if (_statementHasMore)
+                        <span class="wl-section-title">Movimentações</span>
+
+                        @if (_movements.Count == 0)
                         {
-                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" Disabled="@_statementLoading"
-                                       OnClick="@LoadMoreMovementsAsync" StartIcon="@(_statementLoading ? null : Icons.Material.Filled.ExpandMore)">
-                                @(_statementLoading ? "Carregando…" : "Carregar mais")
-                            </MudButton>
+                            <div class="wl-empty">
+                                <MudIcon Icon="@Icons.Material.Filled.ReceiptLong" Size="Size.Large" />
+                                <span>Nenhuma movimentação nesta carteira ainda.</span>
+                                @if (_wallet.SaldoBloqueado > 0)
+                                {
+                                    <small>O valor retido vem de pagamentos em escrow, que só geram movimento quando são liberados.</small>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <ul class="wl-movs">
+                                @foreach (var m in _movements)
+                                {
+                                    var info = MovInfo(m.Tipo, m.Valor);
+                                    <li class="wl-mov">
+                                        <span class="wl-mov-icon" style="@($"--mv-rgb: var({info.RgbVar});")">
+                                            <MudIcon Icon="@info.Icon" Size="Size.Small" />
+                                        </span>
+                                        <div class="wl-mov-text">
+                                            <strong>@info.Label</strong>
+                                            @if (!string.IsNullOrWhiteSpace(m.Descricao))
+                                            {
+                                                <span>@m.Descricao</span>
+                                            }
+                                            <span class="wl-muted"><RelativeTime Value="@m.CriadoEm" /></span>
+                                        </div>
+                                        <div class="wl-mov-amounts">
+                                            <strong class="@(m.Valor < 0 ? "wl-neg" : "wl-pos")">
+                                                @(m.Valor is null ? "—" : (m.Valor > 0 ? "+" : "−") + Math.Abs(m.Valor.Value).ToString("C", PtBr))
+                                            </strong>
+                                            @if (m.SaldoApos is not null)
+                                            {
+                                                <span class="wl-muted">saldo @m.SaldoApos.Value.ToString("C", PtBr)</span>
+                                            }
+                                        </div>
+                                    </li>
+                                }
+                            </ul>
+
+                            @if (_statementHasMore)
+                            {
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" Disabled="@_statementLoading"
+                                           OnClick="@LoadMoreMovementsAsync" StartIcon="@(_statementLoading ? null : Icons.Material.Filled.ExpandMore)">
+                                    @(_statementLoading ? "Carregando…" : "Carregar mais")
+                                </MudButton>
+                            }
                         }
                     }
                 </div>
@@ -310,56 +234,6 @@
 </AuthorizeView>
 
 <style>
-    .wl-summary {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-        gap: 1rem;
-        margin-bottom: 1rem;
-    }
-    .wl-stat {
-        display: flex;
-        flex-direction: column;
-        gap: 0.2rem;
-        padding: 1rem 1.15rem;
-        background: var(--mud-palette-surface);
-        border: 1px solid var(--mud-palette-lines-default);
-        border-radius: 14px;
-        color: inherit;
-        text-decoration: none;
-    }
-    .wl-stat-link { transition: border-color .15s ease; }
-    .wl-stat-link:hover { border-color: rgba(var(--mud-palette-primary-rgb), 0.5); }
-    .wl-stat-warn { border-color: rgba(var(--mud-palette-warning-rgb), 0.55); }
-    .wl-stat-warn .wl-stat-value { color: var(--mud-palette-warning-darken); }
-    .wl-stat-label {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.3rem;
-        font-size: 0.7rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--mud-palette-text-secondary);
-    }
-    .wl-stat-value { font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-    .wl-stat-value small { font-size: 0.85rem; font-weight: 500; color: var(--mud-palette-text-secondary); }
-    .wl-stat-hint { font-size: 0.76rem; color: var(--mud-palette-text-secondary); }
-
-    .wl-integrity {
-        grid-column: 1 / -1;
-        display: flex;
-        align-items: flex-start;
-        gap: 0.5rem;
-        padding: 0.7rem 0.9rem;
-        border-radius: 10px;
-        background: rgba(var(--mud-palette-warning-rgb), 0.1);
-        border: 1px solid rgba(var(--mud-palette-warning-rgb), 0.35);
-        font-size: 0.84rem;
-    }
-    .wl-integrity .mud-icon-root { color: var(--mud-palette-warning-darken); margin-top: 1px; }
-    .wl-integrity > span { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; }
-
-    .wl-row-zero .wl-money { color: var(--mud-palette-text-secondary); }
     .wl-owner { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
     .wl-avatar {
         flex-shrink: 0;
@@ -457,22 +331,23 @@
 
     private sealed record MovDef(string Label, string Icon, string RgbVar);
 
-    // Tipos gravados pelo backend: LIBERACAO_ESCROW (orders.py), SAQUE (withdrawals.py) e
-    // ESTORNO_SAQUE (admin.py). Tipo desconhecido cai no genérico, pelo sinal do valor.
+    // Tipos gravados pelo backend: LIBERACAO_ESCROW, SAQUE, ESTORNO_SAQUE, REEMBOLSO e os ajustes
+    // manuais AJUSTE_ADMIN_CREDITO/DEBITO. Tipo desconhecido cai no genérico, pelo sinal do valor.
     private static MovDef MovInfo(string? tipo, decimal? valor) => tipo switch
     {
         "LIBERACAO_ESCROW" => new("Liberação de escrow", Icons.Material.Filled.LockOpen, "--mud-palette-success-rgb"),
         "SAQUE" => new("Saque", Icons.Material.Filled.AccountBalance, "--mud-palette-error-rgb"),
         "ESTORNO_SAQUE" => new("Estorno de saque", Icons.Material.Filled.Undo, "--mud-palette-info-rgb"),
+        "REEMBOLSO" => new("Reembolso", Icons.Material.Filled.Replay, "--mud-palette-info-rgb"),
+        "AJUSTE_ADMIN_CREDITO" => new("Ajuste manual (crédito)", Icons.Material.Filled.AddCircle, "--mud-palette-success-rgb"),
+        "AJUSTE_ADMIN_DEBITO" => new("Ajuste manual (débito)", Icons.Material.Filled.RemoveCircle, "--mud-palette-error-rgb"),
         _ => valor < 0
             ? new(tipo ?? "Saída", Icons.Material.Filled.ArrowUpward, "--mud-palette-error-rgb")
             : new(tipo ?? "Entrada", Icons.Material.Filled.ArrowDownward, "--mud-palette-success-rgb"),
     };
 
-    private readonly WalletListFilter _filter = new() { Limit = 20 };
-    private List<WalletListItem> _items = new();
-    private WalletSummary? _summary;
-    private string? _summaryError;
+    private readonly UsuarioListFilter _filter = new() { Limit = 20 };
+    private List<UsuarioListItem> _items = new();
     private bool _loading, _hasMore, _loadedOnce;
     private string? _error;
     private int _loadVersion;
@@ -480,28 +355,18 @@
     private string? _nextCursor;
     private int _pageIndex;
 
-    private WalletListItem? _selected;
-    private bool _statementOpen;
+    private UsuarioListItem? _selected;
+    private bool _walletOpen;
+    private WalletDetail? _wallet;
+    private bool _noWallet;
+    private string? _walletError;
     private List<WalletMovement> _movements = new();
     private bool _statementLoading, _statementHasMore;
     private string? _statementCursor;
-    private string? _statementError;
 
-    private bool HasFilters =>
-        !string.IsNullOrWhiteSpace(_filter.Search) || _filter.TipoUsuario is not null || _filter.ComSaldo is not null;
+    private bool HasFilters => !string.IsNullOrWhiteSpace(_filter.Search) || _filter.TipoUsuario is not null;
 
-    private string SaldoKey => _filter.ComSaldo switch { true => "com", false => "zeradas", _ => "todas" };
-
-    protected override Task OnInitializedAsync() => Task.WhenAll(LoadSummaryAsync(), LoadAsync(reset: true));
-
-    private Task ReloadAllAsync() => Task.WhenAll(LoadSummaryAsync(), LoadAsync(reset: false));
-
-    private async Task LoadSummaryAsync()
-    {
-        _summaryError = null;
-        try { _summary = await WalletService.GetSummaryAsync(); }
-        catch (Exception ex) { _summaryError = ex.Message; }
-    }
+    protected override Task OnInitializedAsync() => LoadAsync(reset: true);
 
     private async Task LoadAsync(bool reset)
     {
@@ -512,7 +377,7 @@
         if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
         try
         {
-            var result = await WalletService.ListAsync(_filter);
+            var result = await UserAdminService.ListAsync(_filter);
             if (version != _loadVersion) return;
             _items = result.Items.ToList();
             _hasMore = result.HasMore;
@@ -529,12 +394,6 @@
         {
             if (version == _loadVersion) _loading = false;
         }
-    }
-
-    private Task OnSaldoChangedAsync(string key)
-    {
-        _filter.ComSaldo = key switch { "com" => true, "zeradas" => false, _ => null };
-        return LoadAsync(reset: true);
     }
 
     private Task OnTipoChangedAsync(string? tipo)
@@ -566,16 +425,18 @@
         await LoadAsync(reset: false);
     }
 
-    // ---------- extrato ----------
+    // ---------- carteira + extrato ----------
 
-    private async Task OpenStatementAsync(WalletListItem wallet)
+    private async Task OpenWalletAsync(UsuarioListItem usuario)
     {
-        _selected = wallet;
-        _statementOpen = true;
+        _selected = usuario;
+        _walletOpen = true;
+        _wallet = null;
+        _noWallet = false;
+        _walletError = null;
         _movements = new();
         _statementCursor = null;
         _statementHasMore = false;
-        _statementError = null;
         await LoadMovementsAsync();
     }
 
@@ -584,20 +445,25 @@
     private async Task LoadMovementsAsync()
     {
         if (_selected is null) return;
-        var walletId = _selected.Id;
+        var usuarioId = _selected.Id;
         _statementLoading = true;
         StateHasChanged();
         try
         {
-            var page = await WalletService.GetStatementAsync(walletId, 20, _statementCursor);
-            if (_selected?.Id != walletId) return; // trocou de carteira enquanto carregava
-            _movements.AddRange(page.Items);
+            var page = await WalletService.GetByUserAsync(usuarioId, 20, _statementCursor);
+            if (_selected?.Id != usuarioId) return; // trocou de usuário enquanto carregava
+            _wallet = page;
+            _movements.AddRange(page.Movimentos);
             _statementHasMore = page.HasMore;
             _statementCursor = page.NextCursor;
         }
+        catch (ApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            if (_selected?.Id == usuarioId) _noWallet = true;
+        }
         catch (Exception ex)
         {
-            if (_selected?.Id == walletId) _statementError = ex.Message;
+            if (_selected?.Id == usuarioId) _walletError = ex.Message;
         }
         finally
         {

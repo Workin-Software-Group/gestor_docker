@@ -9,28 +9,16 @@ internal sealed class WalletAdminService : IWalletAdminService
     private readonly WorkinApiClient _api;
     public WalletAdminService(WorkinApiClient api) => _api = api;
 
-    public Task<PagedResult<WalletListItem>> ListAsync(WalletListFilter filter, CancellationToken ct = default)
+    public async Task<WalletDetail> GetByUserAsync(string usuarioId, int limit = 20, string? cursor = null, CancellationToken ct = default)
     {
-        var query = new List<string> { $"limit={filter.Limit}" };
-        if (!string.IsNullOrWhiteSpace(filter.Search))
-            query.Add($"search={Uri.EscapeDataString(filter.Search.Trim())}");
-        if (!string.IsNullOrEmpty(filter.TipoUsuario))
-            query.Add($"tipo_usuario={Uri.EscapeDataString(filter.TipoUsuario)}");
-        if (filter.ComSaldo is not null)
-            query.Add($"com_saldo={(filter.ComSaldo.Value ? "true" : "false")}");
-        if (!string.IsNullOrEmpty(filter.Cursor))
-            query.Add($"cursor={Uri.EscapeDataString(filter.Cursor)}");
-
-        return _api.GetPagedAsync<WalletListItem>("admin/wallets?" + string.Join("&", query), ct);
-    }
-
-    public Task<WalletSummary> GetSummaryAsync(CancellationToken ct = default)
-        => _api.GetAsync<WalletSummary>("admin/wallets/summary", ct);
-
-    public Task<PagedResult<WalletMovement>> GetStatementAsync(string walletId, int limit = 20, string? cursor = null, CancellationToken ct = default)
-    {
-        var path = $"admin/wallets/{Uri.EscapeDataString(walletId)}/statement?limit={limit}";
+        var path = $"admin/wallets/{Uri.EscapeDataString(usuarioId)}?limit={limit}";
         if (!string.IsNullOrEmpty(cursor)) path += $"&cursor={Uri.EscapeDataString(cursor)}";
-        return _api.GetPagedAsync<WalletMovement>(path, ct);
+
+        // "data" é um objeto (saldos + movimentos) e a paginação do extrato vem no "meta".
+        var envelope = await _api.GetEnvelopeAsync<WalletDetail>(path, ct);
+        var wallet = envelope.Data ?? throw new ApiException(System.Net.HttpStatusCode.OK, "EMPTY_RESPONSE", "Resposta vazia da API");
+        wallet.HasMore = envelope.Meta?.HasMore ?? false;
+        wallet.NextCursor = envelope.Meta?.NextCursor;
+        return wallet;
     }
 }

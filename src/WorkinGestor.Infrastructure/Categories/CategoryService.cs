@@ -14,8 +14,8 @@ internal sealed class CategoryService : ICategoryService
 
     public async Task<IReadOnlyList<CategoryItem>> ListAllAsync(CancellationToken ct = default)
     {
-        // GET /admin/categories retorna { data: [...] } sem meta. Pegamos só o array.
-        var list = await _api.GetAsync<List<CategoryItem>>("admin/categories", ct);
+        // GET /categories retorna { data: [...] } sem meta, só com as ativas. Pegamos só o array.
+        var list = await _api.GetAsync<List<CategoryItem>>("categories", ct);
         return list;
     }
 
@@ -27,7 +27,4 @@ internal sealed class CategoryService : ICategoryService
 
     public Task DeactivateAsync(string categoryId, CancellationToken ct = default)
         => _api.DeleteAsync($"categories/{Uri.EscapeDataString(categoryId)}", ct);
-
-    public Task<CategoryItem> ActivateAsync(string categoryId, CancellationToken ct = default)
-        => _api.PatchAsync<CategoryItem>($"categories/{Uri.EscapeDataString(categoryId)}/activate", null, ct);
 }

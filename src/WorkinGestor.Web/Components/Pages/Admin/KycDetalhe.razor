@@ -68,6 +68,12 @@
                     {
                         <MudAlert Severity="Severity.Warning" Class="mb-4">Motivo da recusa: @_kyc.Motivo</MudAlert>
                     }
+                    @if (_kyc.ReenvioNecessario)
+                    {
+                        <MudAlert Severity="Severity.Info" Class="mb-4">
+                            Os arquivos desta verificação são do formato antigo e não podem mais ser exibidos. O usuário precisa reenviar os documentos.
+                        </MudAlert>
+                    }
 
                     <div class="kd-media-grid">
                         @Anexo(_kyc.DocumentoUrl, "Documento", Icons.Material.Filled.Description)

@@ -1,4 +1,5 @@
 @page "/admin/withdrawals"
+@using static WorkinGestor.Web.Components.ProcessWithdrawalDialog
 @inject IWithdrawalService WithdrawalService
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
@@ -8,7 +9,7 @@
 <AuthorizeView Roles="Admin">
     <Authorized>
         <AdminBreadcrumb Current="Saques" />
-        <PageHeader Title="Saques" Subtitle="Solicitações de saque dos prestadores — processe marcando como concluído ou falho." />
+        <PageHeader Title="Saques" Subtitle="Solicitações de saque dos prestadores — aprove, conclua após a transferência ou recuse." />
 
         <div class="list-panel">
             <div class="list-toolbar">
@@ -121,14 +122,25 @@
                                 {
                                     <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
                                                StartIcon="@Icons.Material.Filled.Close" Disabled="@(_processingId is not null)"
-                                               OnClick="@(() => ProcessAsync(row, success: false))" Class="mr-1">
-                                        Falhou
+                                               OnClick="@(() => ProcessAsync(row, WithdrawalAction.Reject))" Class="mr-1">
+                                        Recusar
                                     </MudButton>
-                                    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success"
-                                               StartIcon="@Icons.Material.Filled.Check" Disabled="@(_processingId is not null)"
-                                               OnClick="@(() => ProcessAsync(row, success: true))">
-                                        Concluir
-                                    </MudButton>
+                                    @if (row.Status == WithdrawalStatuses.Solicitado)
+                                    {
+                                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Info"
+                                                   StartIcon="@Icons.Material.Filled.Check" Disabled="@(_processingId is not null)"
+                                                   OnClick="@(() => ProcessAsync(row, WithdrawalAction.Approve))">
+                                            Aprovar
+                                        </MudButton>
+                                    }
+                                    else
+                                    {
+                                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success"
+                                                   StartIcon="@Icons.Material.Filled.Check" Disabled="@(_processingId is not null)"
+                                                   OnClick="@(() => ProcessAsync(row, WithdrawalAction.Complete))">
+                                            Concluir
+                                        </MudButton>
+                                    }
                                 }
                             }
                         </MudTd>
@@ -286,37 +298,46 @@
         await LoadAsync(reset: false);
     }
 
-    private async Task ProcessAsync(WithdrawalListItem item, bool success)
+    private async Task ProcessAsync(WithdrawalListItem item, WithdrawalAction action)
     {
         var parameters = new DialogParameters<ProcessWithdrawalDialog>
         {
-            { x => x.Success, success },
+            { x => x.Mode, action },
             { x => x.Valor, item.Valor },
             { x => x.UsuarioId, item.UsuarioId },
             { x => x.ContaBancariaId, item.ContaBancariaId },
         };
+        var title = action switch
+        {
+            WithdrawalAction.Approve => "Aprovar saque",
+            WithdrawalAction.Complete => "Concluir saque",
+            _ => "Recusar saque",
+        };
         var dialog = await DialogService.ShowAsync<ProcessWithdrawalDialog>(
-            success ? "Concluir saque" : "Marcar saque como falho",
-            parameters,
-            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+            title, parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
         var result = await dialog.Result;
-        if (result is null || result.Canceled || result.Data is not string texto) return;
-
-        var status = success ? WithdrawalStatuses.Concluido : WithdrawalStatuses.Falhou;
-        string? codigo = success && texto.Length > 0 ? texto : null;
-        string? motivo = success ? null : texto;
+        if (result is null || result.Canceled || result.Data is not ProcessWithdrawalDialog.Outcome outcome) return;
 
         _processingId = item.Id;
         try
         {
             // A API devolve o saque atualizado: troca só a linha, sem recarregar a lista inteira.
-            var updated = await WithdrawalService.ProcessAsync(item.Id, status, codigo, motivo);
+            var updated = action switch
+            {
+                WithdrawalAction.Approve => await WithdrawalService.ApproveAsync(item.Id, outcome.Motivo!),
+                WithdrawalAction.Complete => await WithdrawalService.CompleteAsync(item.Id, outcome.CodigoTransferencia!, outcome.Motivo),
+                _ => await WithdrawalService.RejectAsync(item.Id, outcome.Status!, outcome.Motivo!),
+            };
             var index = _items.IndexOf(item);
             if (index >= 0) _items[index] = updated;
             _flashId = updated.Id;
-            Snackbar.Add(
-                success ? "Saque marcado como concluído." : "Saque marcado como falho — valor estornado ao usuário.",
-                success ? Severity.Success : Severity.Info);
+            var (message, severity) = action switch
+            {
+                WithdrawalAction.Approve => ("Saque aprovado — agora está em processamento.", Severity.Success),
+                WithdrawalAction.Complete => ("Saque marcado como concluído.", Severity.Success),
+                _ => ("Saque recusado — valor devolvido à carteira do usuário.", Severity.Info),
+            };
+            Snackbar.Add(message, severity);
         }
         catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
         catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }

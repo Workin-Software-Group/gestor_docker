@@ -12,5 +12,5 @@ public interface IUserAdminService
     Task<PagedResult<UsuarioListItem>> ListAsync(UsuarioListFilter filter, CancellationToken ct = default);
 
     /// <summary>PATCH /admin/users/{userId}/activate — ativa ou desativa a conta.</summary>
-    Task ActivateAsync(string userId, bool isAtivo, CancellationToken ct = default);
+    Task ActivateAsync(string userId, bool isAtivo, string? motivo = null, CancellationToken ct = default);
 }

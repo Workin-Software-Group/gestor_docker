@@ -99,7 +99,7 @@
                                             @acao.Verbo
                                             <span class="au-target">
                                                 @if (acao.Entidade == "") { @EntidadeLabel(item.Entidade) }
-                                                <CopyableText Value="@item.EntidadeId" Label="ID do registro" />
+                                                @if (item.EntidadeId is not null) { <CopyableText Value="@item.EntidadeId" Label="ID do registro" /> }
                                             </span>
                                         </p>
 
@@ -117,6 +117,12 @@
                                             @if (item.AutorEmail is not null)
                                             {
                                                 <span>@item.AutorEmail</span>
+                                                <span aria-hidden="true">·</span>
+                                            }
+                                            else if (item.UsuarioId is not null)
+                                            {
+                                                @* A API atual não manda nome/e-mail do autor, só o ID. *@
+                                                <CopyableText Value="@item.UsuarioId" Label="ID do admin" />
                                                 <span aria-hidden="true">·</span>
                                             }
                                             @if (item.Dados is { Count: > 0 })
@@ -273,30 +279,85 @@
 
     private sealed record EntidadeDef(string Key, string Label, string Artigo, string Icon);
 
-    // Entidades gravadas pelo backend (app/core/audit.py → log_activity).
+    // Entidades gravadas pelo backend (app/services/admin.py → log_admin_action).
     private static readonly EntidadeDef[] Entidades =
     {
         new("usuario", "Usuários", "o usuário", Icons.Material.Filled.Person),
+        new("prestador", "Prestadores", "o prestador", Icons.Material.Filled.Engineering),
         new("verificacao", "KYC", "a verificação", Icons.Material.Filled.VerifiedUser),
         new("disputa", "Disputas", "a disputa", Icons.Material.Filled.Gavel),
+        new("ordem_servico", "Ordens", "a ordem de serviço", Icons.Material.Filled.Assignment),
         new("saque", "Saques", "o saque", Icons.Material.Filled.AccountBalance),
+        new("carteira", "Carteiras", "a carteira", Icons.Material.Filled.AccountBalanceWallet),
         new("solicitacao", "Solicitações", "a solicitação", Icons.Material.Filled.RequestQuote),
+        new("denuncia", "Denúncias", "a denúncia", Icons.Material.Filled.Report),
+        new("avaliacao", "Avaliações", "a avaliação", Icons.Material.Filled.StarRate),
         new("categoria", "Categorias", "a categoria", Icons.Material.Filled.Category),
+    };
+
+    // Entidades que aparecem no log mas não ganham botão de filtro (só rótulo na frase).
+    private static readonly EntidadeDef[] OutrasEntidades =
+    {
+        new("proposta", "Propostas", "a proposta", Icons.Material.Filled.Handshake),
+        new("conta_bancaria", "Contas bancárias", "a conta bancária", Icons.Material.Filled.AccountBalance),
+        new("servico", "Serviços", "o serviço", Icons.Material.Filled.HomeRepairService),
+        new("mensagem", "Mensagens", "a mensagem", Icons.Material.Filled.Chat),
+        new("chat", "Chats", "o chat", Icons.Material.Filled.Forum),
+        new("portfolio_midia", "Portfólio", "a mídia do portfólio", Icons.Material.Filled.Image),
+        new("notificacao", "Notificações", "uma notificação", Icons.Material.Filled.Campaign),
+        new("payment", "Pagamentos", "o pagamento", Icons.Material.Filled.Payments),
     };
 
     private sealed record AcaoDef(string Key, string Entidade, string Label, string Verbo, string Icon, string RgbVar);
 
-    // Ações gravadas pelo backend. Uma ação desconhecida ainda aparece (ver AcaoInfo).
+    // Ações gravadas pelo backend. As ADMIN_* vêm das rotas /admin atuais; as sem prefixo são do
+    // formato antigo e continuam aqui para o histórico já gravado. Uma ação desconhecida ainda
+    // aparece (ver AcaoInfo).
     private static readonly AcaoDef[] Acoes =
     {
-        new("USUARIO_ATIVADO", "usuario", "Usuário ativado", "reativou a conta do usuário", Icons.Material.Filled.PersonAdd, "--mud-palette-success-rgb"),
-        new("USUARIO_DESATIVADO", "usuario", "Usuário desativado", "desativou a conta do usuário", Icons.Material.Filled.PersonOff, "--mud-palette-error-rgb"),
+        new("ADMIN_USUARIO_ATIVADO", "usuario", "Usuário ativado", "reativou a conta do usuário", Icons.Material.Filled.PersonAdd, "--mud-palette-success-rgb"),
+        new("ADMIN_USUARIO_DESATIVADO", "usuario", "Usuário desativado", "desativou a conta do usuário", Icons.Material.Filled.PersonOff, "--mud-palette-error-rgb"),
+        new("ADMIN_USUARIO_EDITADO", "usuario", "Usuário editado", "corrigiu os dados do usuário", Icons.Material.Filled.Edit, "--mud-palette-info-rgb"),
+        new("ADMIN_SESSOES_REVOGADAS", "usuario", "Sessões derrubadas", "derrubou as sessões do usuário", Icons.Material.Filled.Logout, "--mud-palette-warning-rgb"),
+        new("ADMIN_RESET_SENHA", "usuario", "Troca de senha forçada", "forçou a troca de senha do usuário", Icons.Material.Filled.LockReset, "--mud-palette-warning-rgb"),
+        new("ADMIN_PRESTADOR_SUSPENSO", "prestador", "Prestador suspenso", "suspendeu o prestador", Icons.Material.Filled.Block, "--mud-palette-error-rgb"),
+        new("ADMIN_PRESTADOR_REATIVADO", "prestador", "Prestador reativado", "reativou o prestador", Icons.Material.Filled.CheckCircle, "--mud-palette-success-rgb"),
         new("KYC_APROVADO", "verificacao", "KYC aprovado", "aprovou a verificação", Icons.Material.Filled.VerifiedUser, "--mud-palette-success-rgb"),
         new("KYC_RECUSADO", "verificacao", "KYC recusado", "recusou a verificação", Icons.Material.Filled.GppBad, "--mud-palette-error-rgb"),
-        new("DISPUTA_RESOLVIDA", "disputa", "Disputa resolvida", "resolveu a disputa", Icons.Material.Filled.Gavel, "--mud-palette-primary-rgb"),
-        new("SAQUE_CONCLUIDO", "saque", "Saque concluído", "concluiu o saque", Icons.Material.Filled.CheckCircle, "--mud-palette-success-rgb"),
-        new("SAQUE_FALHOU", "saque", "Saque falhou", "marcou como falho o saque", Icons.Material.Filled.ErrorOutline, "--mud-palette-error-rgb"),
-        new("SOLICITACAO_CANCELADA", "solicitacao", "Solicitação cancelada", "cancelou a solicitação", Icons.Material.Filled.Cancel, "--mud-palette-warning-rgb"),
+        new("KYC_VISUALIZADO", "verificacao", "KYC visualizado", "abriu os documentos da verificação", Icons.Material.Filled.Visibility, "--mud-palette-info-rgb"),
+        new("KYC_LISTA_VISUALIZADA", "verificacao", "Fila de KYC visualizada", "abriu a fila de verificações pendentes", Icons.Material.Filled.FormatListBulleted, "--mud-palette-info-rgb"),
+        new("ADMIN_KYC_REVOGADO", "verificacao", "KYC revogado", "revogou a aprovação da verificação", Icons.Material.Filled.GppMaybe, "--mud-palette-error-rgb"),
+        new("ADMIN_DISPUTA_RESOLVIDA", "disputa", "Disputa resolvida", "resolveu a disputa", Icons.Material.Filled.Gavel, "--mud-palette-primary-rgb"),
+        new("ADMIN_DISPUTA_ATRIBUIDA", "disputa", "Disputa assumida", "assumiu a análise da disputa", Icons.Material.Filled.AssignmentInd, "--mud-palette-info-rgb"),
+        new("ADMIN_DISPUTA_MENSAGEM", "disputa", "Mensagem do mediador", "enviou mensagem na disputa", Icons.Material.Filled.Chat, "--mud-palette-info-rgb"),
+        new("DISPUTA_RESOLVIDA", "disputa", "Disputa resolvida (antigo)", "resolveu a disputa", Icons.Material.Filled.Gavel, "--mud-palette-primary-rgb"),
+        new("ADMIN_OS_STATUS_ALTERADO", "ordem_servico", "Status da OS alterado", "alterou o status da ordem de serviço", Icons.Material.Filled.SwapHoriz, "--mud-palette-info-rgb"),
+        new("ADMIN_OS_REAGENDADA", "ordem_servico", "OS reagendada", "reagendou a ordem de serviço", Icons.Material.Filled.Event, "--mud-palette-info-rgb"),
+        new("ADMIN_ESCROW_LIBERADO", "ordem_servico", "Pagamento liberado", "liberou o pagamento ao prestador da ordem de serviço", Icons.Material.Filled.LockOpen, "--mud-palette-success-rgb"),
+        new("ADMIN_OS_REEMBOLSADA", "ordem_servico", "OS reembolsada", "reembolsou o cliente da ordem de serviço", Icons.Material.Filled.Undo, "--mud-palette-warning-rgb"),
+        new("ADMIN_OS_CANCELADA", "ordem_servico", "OS cancelada", "cancelou a ordem de serviço", Icons.Material.Filled.Cancel, "--mud-palette-error-rgb"),
+        new("ADMIN_SAQUE_APROVADO", "saque", "Saque aprovado", "aprovou o saque", Icons.Material.Filled.Autorenew, "--mud-palette-info-rgb"),
+        new("ADMIN_SAQUE_CONCLUIDO", "saque", "Saque concluído", "concluiu o saque", Icons.Material.Filled.CheckCircle, "--mud-palette-success-rgb"),
+        new("ADMIN_SAQUE_RECUSADO", "saque", "Saque recusado", "recusou o saque", Icons.Material.Filled.ErrorOutline, "--mud-palette-error-rgb"),
+        new("SAQUE_CONCLUIDO", "saque", "Saque concluído (antigo)", "concluiu o saque", Icons.Material.Filled.CheckCircle, "--mud-palette-success-rgb"),
+        new("SAQUE_FALHOU", "saque", "Saque falhou (antigo)", "marcou como falho o saque", Icons.Material.Filled.ErrorOutline, "--mud-palette-error-rgb"),
+        new("ADMIN_CARTEIRA_AJUSTADA", "carteira", "Carteira ajustada", "fez um ajuste manual na carteira", Icons.Material.Filled.Tune, "--mud-palette-warning-rgb"),
+        new("ADMIN_SOLICITACAO_CANCELADA", "solicitacao", "Solicitação cancelada", "cancelou a solicitação", Icons.Material.Filled.Cancel, "--mud-palette-warning-rgb"),
+        new("SOLICITACAO_CANCELADA", "solicitacao", "Solicitação cancelada (antigo)", "cancelou a solicitação", Icons.Material.Filled.Cancel, "--mud-palette-warning-rgb"),
+        new("ADMIN_DENUNCIA_RESOLVIDA", "denuncia", "Denúncia resolvida", "resolveu a denúncia", Icons.Material.Filled.Report, "--mud-palette-primary-rgb"),
+        new("ADMIN_AVALIACAO_REMOVIDA", "avaliacao", "Avaliação removida", "removeu a avaliação", Icons.Material.Filled.Delete, "--mud-palette-error-rgb"),
+        new("ADMIN_PROPOSTA_CANCELADA", "", "Negociação encerrada", "encerrou a negociação da proposta", Icons.Material.Filled.Handshake, "--mud-palette-warning-rgb"),
+        new("ADMIN_CONTA_BLOQUEADA", "", "Conta bancária bloqueada", "bloqueou a conta bancária", Icons.Material.Filled.Lock, "--mud-palette-error-rgb"),
+        new("ADMIN_CONTA_DESBLOQUEADA", "", "Conta bancária desbloqueada", "desbloqueou a conta bancária", Icons.Material.Filled.LockOpen, "--mud-palette-success-rgb"),
+        new("ADMIN_SERVICO_OCULTADO", "", "Serviço ocultado", "ocultou o serviço", Icons.Material.Filled.VisibilityOff, "--mud-palette-error-rgb"),
+        new("ADMIN_SERVICO_REATIVADO", "", "Serviço reativado", "reativou o serviço", Icons.Material.Filled.Visibility, "--mud-palette-success-rgb"),
+        new("ADMIN_MENSAGEM_REMOVIDA", "", "Mensagem removida", "removeu a mensagem", Icons.Material.Filled.SpeakerNotesOff, "--mud-palette-error-rgb"),
+        new("ADMIN_CHAT_VISUALIZADO", "", "Chat visualizado", "leu o chat", Icons.Material.Filled.Forum, "--mud-palette-info-rgb"),
+        new("ADMIN_PORTFOLIO_REMOVIDO", "", "Mídia removida", "removeu a mídia do portfólio", Icons.Material.Filled.HideImage, "--mud-palette-error-rgb"),
+        new("ADMIN_NOTIFICACAO_ENVIADA", "", "Aviso enviado", "enviou", Icons.Material.Filled.Campaign, "--mud-palette-info-rgb"),
+        new("ADMIN_PAGAMENTO_SINCRONIZADO", "", "Pagamento sincronizado", "reconsultou no Mercado Pago o pagamento", Icons.Material.Filled.Sync, "--mud-palette-info-rgb"),
+        new("USUARIO_ATIVADO", "usuario", "Usuário ativado (antigo)", "reativou a conta do usuário", Icons.Material.Filled.PersonAdd, "--mud-palette-success-rgb"),
+        new("USUARIO_DESATIVADO", "usuario", "Usuário desativado (antigo)", "desativou a conta do usuário", Icons.Material.Filled.PersonOff, "--mud-palette-error-rgb"),
         new("CATEGORIA_CRIADA", "categoria", "Categoria criada", "criou a categoria", Icons.Material.Filled.AddCircle, "--mud-palette-success-rgb"),
         new("CATEGORIA_RENOMEADA", "categoria", "Categoria renomeada", "renomeou a categoria", Icons.Material.Filled.DriveFileRenameOutline, "--mud-palette-info-rgb"),
         new("CATEGORIA_ATIVADA", "categoria", "Categoria ativada", "reativou a categoria", Icons.Material.Filled.ToggleOn, "--mud-palette-success-rgb"),
@@ -312,7 +373,7 @@
                Icons.Material.Filled.History, "--mud-palette-primary-rgb");
 
     private static string EntidadeLabel(string? entidade) =>
-        Entidades.FirstOrDefault(e => e.Key == entidade)?.Artigo ?? entidade ?? "o registro";
+        Entidades.Concat(OutrasEntidades).FirstOrDefault(e => e.Key == entidade)?.Artigo ?? entidade ?? "o registro";
 
     // Transforma o JSON "dados" de cada ação em pares rótulo/valor legíveis.
     private static List<(string Label, string Value)> Detalhes(AuditLogItem item)
@@ -353,13 +414,66 @@
             case "SAQUE_FALHOU":
                 if (Get("motivo_falha") is { } mf) list.Add(("Motivo", mf));
                 break;
+            case "KYC_LISTA_VISUALIZADA":
+                if (item.Dados.TryGetValue("ids", out var ids) && ids is JsonElement { ValueKind: JsonValueKind.Array } arr)
+                    list.Add(("Verificações exibidas", arr.GetArrayLength().ToString()));
+                break;
             default:
+                if (item.Dados.ContainsKey("admin"))
+                {
+                    AddAdminDetails(item.Dados, list);
+                    break;
+                }
                 // Ações sem tratamento específico: mostra as chaves como vieram.
                 foreach (var (k, v) in item.Dados)
                     if (k != "usuario_id" && v?.ToString() is { Length: > 0 } s) list.Add((k, s));
                 break;
         }
         return list;
+    }
+
+    // Formato das rotas /admin: { admin: true, motivo?, antes?: {...}, depois?: {...}, ...extras }.
+    private static void AddAdminDetails(Dictionary<string, object?> dados, List<(string, string)> list)
+    {
+        static string Fmt(JsonElement e) => e.ValueKind switch
+        {
+            JsonValueKind.String => e.GetString() ?? "",
+            JsonValueKind.Null or JsonValueKind.Undefined => "—",
+            JsonValueKind.True => "sim",
+            JsonValueKind.False => "não",
+            _ => e.GetRawText(),
+        };
+        static JsonElement? Obj(Dictionary<string, object?> d, string key) =>
+            d.TryGetValue(key, out var v) && v is JsonElement { ValueKind: JsonValueKind.Object } e ? e : null;
+
+        if (dados.TryGetValue("motivo", out var m) && m?.ToString() is { Length: > 0 } motivo)
+            list.Add(("Motivo", motivo));
+
+        var antes = Obj(dados, "antes");
+        var depois = Obj(dados, "depois");
+        if (depois is { } dep)
+        {
+            foreach (var prop in dep.EnumerateObject())
+            {
+                var de = antes is { } a && a.TryGetProperty(prop.Name, out var old) ? Fmt(old) : null;
+                var para = Fmt(prop.Value);
+                if (de == para) continue;
+                list.Add((Humanize(prop.Name), de is null ? para : $"{de} → {para}"));
+            }
+        }
+
+        foreach (var (k, v) in dados)
+        {
+            if (k is "admin" or "motivo" or "antes" or "depois" || v is null) continue;
+            var s = v is JsonElement je ? Fmt(je) : v.ToString();
+            if (s is { Length: > 0 }) list.Add((Humanize(k), s));
+        }
+    }
+
+    private static string Humanize(string key)
+    {
+        var s = key.Replace('_', ' ');
+        return char.ToUpper(s[0]) + s[1..];
     }
 
     private static string DayLabel(DateTime? day)

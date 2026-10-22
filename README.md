@@ -43,17 +43,17 @@ O acesso é **restrito a administradores** (`is_admin = TRUE` e conta ativa). Cl
 
 | Área | Rota | O que permite fazer |
 |------|------|---------------------|
-| **Dashboard** | `/` | KPIs da plataforma: usuários ativos, KYC pendentes, disputas abertas, ordens de serviço no mês, volume financeiro no mês, taxa de conclusão e avaliação média |
-| **Usuários** | `/admin/users` | Listar, filtrar e buscar usuários; ativar/desativar contas; exportar CSV |
+| **Dashboard** | `/` | KPIs da plataforma: usuários ativos, ordens de serviço no mês, volume financeiro no mês, taxa de conclusão, disputas abertas, KYC, saques e denúncias pendentes, além de uma lista de pendências (inclui reembolsos que precisam de ação manual) |
+| **Usuários** | `/admin/users` | Listar e filtrar usuários; buscar por nome, e-mail, CPF ou telefone; ativar/desativar contas com motivo (desativar derruba as sessões); exportar CSV |
 | **Verificações (KYC)** | `/admin/kyc` | Fila de verificações de identidade pendentes; ver documento e selfie; aprovar ou recusar com motivo |
-| **Disputas** | `/admin/disputes` | Mediar conflitos entre cliente e prestador, definindo o percentual de reembolso de cada parte |
-| **Saques** | `/admin/withdrawals` | Processar (aprovar/recusar) pedidos de saque dos prestadores |
+| **Disputas** | `/admin/disputes` | Mediar conflitos entre cliente e prestador, definindo o percentual de cada parte e para onde vai o reembolso do cliente (meio de pagamento ou carteira Workin). A API movimenta o dinheiro na hora |
+| **Saques** | `/admin/withdrawals` | Fluxo em etapas: **aprovar** (com justificativa) → **concluir** depois da transferência (com o código) ou **recusar** a qualquer momento (o valor volta para a carteira) |
 | **Solicitações** | `/admin/requests` | Acompanhar e cancelar solicitações de serviço |
 | **Ordens de Serviço** | `/admin/orders` | Acompanhar as ordens de serviço e seus status |
-| **Avaliações** | `/admin/avaliacoes` | Ver avaliações feitas na plataforma e o resumo das notas |
-| **Carteiras** | `/admin/carteiras` | Saldos das carteiras, resumo geral e extrato de cada uma |
+| **Avaliações** | `/admin/avaliacoes` | Ver as avaliações da plataforma, filtrando por sentido (cliente → prestador ou prestador → cliente) e por nota máxima |
+| **Carteiras** | `/admin/carteiras` | Buscar um usuário e ver o saldo disponível, o valor retido e o extrato da carteira dele |
 | **Transações** | `/admin/transactions` | Histórico financeiro com filtros; exportar CSV |
-| **Categorias** | `/admin/categories` | Criar, editar, ativar/desativar e excluir categorias de serviço |
+| **Categorias** | `/admin/categories` | Criar, renomear e desativar categorias de serviço (a API lista só as ativas e não tem rota para reativar) |
 | **Auditoria** | `/admin/auditoria` | Histórico das ações administrativas (quem fez o quê e quando) |
 | **Notificações** | `/notificacoes` | Central de notificações, com contador de não lidas no sino da barra superior |
 | **Perfil** | `/perfil` | Editar os dados do próprio administrador e trocar a senha |
@@ -162,10 +162,12 @@ Contas sem `is_admin` recebem a mensagem *"Esta conta não tem acesso ao painel 
 **Fluxos principais:**
 
 - **Aprovar um KYC:** *Verificações (KYC)* → abra a verificação → confira documento e selfie → **Aprovar** ou **Recusar** (informando o motivo).
-- **Resolver uma disputa:** *Disputas* → **Resolver** → defina o percentual que volta para o cliente (o restante vai para o prestador) → confirme.
-- **Processar um saque:** *Saques* → **Processar** → aprove ou recuse.
-- **Desativar um usuário:** *Usuários* → busque o usuário → use a ação de ativar/desativar.
-- **Gerenciar categorias:** *Categorias* → **Nova categoria**, ou edite, ative/desative e exclua as existentes.
+- **Resolver uma disputa:** *Disputas* → **Resolver** → escolha a decisão, o percentual do cliente (se for dividir) e o destino do reembolso → confirme.
+- **Processar um saque:** *Saques* → **Aprovar** (informe a justificativa) → faça a transferência → **Concluir** (informe o código da transferência). Para não pagar, use **Recusar** e escolha *Cancelado* ou *Falhou*.
+- **Desativar um usuário:** *Usuários* → busque o usuário → menu ⋮ → **Desativar conta** (o motivo é opcional e vai para a auditoria).
+- **Cancelar uma solicitação:** *Solicitações* → menu ⋮ → **Cancelar solicitação** → informe o motivo (obrigatório).
+- **Consultar uma carteira:** *Carteiras* → busque o usuário → clique na linha para abrir saldo e extrato.
+- **Gerenciar categorias:** *Categorias* → **Criar categoria**, ou renomeie e desative as existentes.
 
 Toda ação administrativa fica registrada em **Auditoria**.
 
@@ -350,17 +352,17 @@ Para mais detalhes sobre as decisões de projeto, veja [`ARQUITETURA.md`](ARQUIT
 | Autenticação | `POST auth/login` · `auth/refresh` · `auth/logout` · `auth/forgot-password` · `auth/verify-reset-code` · `auth/reset-password` |
 | Perfil | `GET/PUT users/me` · `PATCH users/me/password` |
 | Dashboard | `GET admin/metrics` |
-| Usuários | `GET admin/users` · `PATCH admin/users/{id}/activate` |
-| KYC | `GET admin/kyc/pending` · `GET admin/kyc/{id}` · `PATCH admin/kyc/{id}/approve` · `PATCH admin/kyc/{id}/reject` |
+| Usuários | `GET admin/users?q=` · `PATCH admin/users/{id}/activate` |
+| KYC | `GET admin/kyc?status=PENDENTE` · `GET kyc/{id}` · `PATCH kyc/{id}/approve` · `PATCH kyc/{id}/reject` |
 | Disputas | `GET admin/disputes` · `PATCH disputes/{id}/resolve` |
-| Saques | `GET admin/withdrawals` · `PATCH admin/withdrawals/{id}/process` |
+| Saques | `GET admin/withdrawals` · `PATCH admin/withdrawals/{id}/approve` · `/complete` · `/reject` |
 | Solicitações | `GET admin/requests` · `PATCH admin/requests/{id}/cancel` |
 | Ordens | `GET admin/orders` |
-| Avaliações | `GET admin/reviews` · `GET admin/reviews/summary` |
-| Carteiras | `GET admin/wallets` · `GET admin/wallets/summary` · `GET admin/wallets/{id}/statement` |
+| Avaliações | `GET admin/reviews` |
+| Carteiras | `GET admin/wallets/{usuario_id}` (saldo + extrato paginado) |
 | Transações | `GET admin/transactions` |
-| Categorias | `GET admin/categories` · `POST/PUT/DELETE categories` · `PATCH categories/{id}/activate` |
-| Auditoria | `GET admin/logs` |
+| Categorias | `GET/POST categories` · `PUT/DELETE categories/{id}` |
+| Auditoria | `GET admin/audit-logs` |
 | Notificações | `GET notifications` · `PATCH notifications/{id}/read` · `PATCH notifications/read-all` · `DELETE notifications/{id}` |
 
 ---
@@ -412,3 +414,6 @@ Para uma tela de listagem, use `Admin/Users.razor` como referência (filtros, pa
 - Não há testes automatizados nem pipeline de CI. O build e a verificação são feitos manualmente.
 - A detecção de administrador depende da sondagem de `/admin/metrics`, porque a API ainda não retorna `is_admin` no login.
 - A exportação CSV é limitada a 2000 linhas por arquivo, para evitar respostas grandes demais.
+- A fila de KYC usa `GET admin/kyc?status=PENDENTE` em vez de `GET admin/kyc/pending`: a segunda gera um link assinado para cada arquivo e derruba a fila inteira se um único arquivo falhar no Storage.
+- Várias listagens da API atual devolvem só IDs (sem nome do usuário ou código da OS); nesses casos o Gestor mostra o ID com botão de copiar.
+- Ainda não há telas para os endpoints administrativos novos da API: denúncias, chat sinalizado, pagamentos do Mercado Pago, ajuste manual de carteira, detalhe e ações de OS, envio de avisos etc.

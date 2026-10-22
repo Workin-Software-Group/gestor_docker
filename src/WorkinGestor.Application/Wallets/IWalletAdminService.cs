@@ -3,16 +3,14 @@ using WorkinGestor.Application.Common;
 namespace WorkinGestor.Application.Wallets;
 
 /// <summary>
-/// Carteiras dos usuários para conciliação (somente leitura).
+/// Carteira de um usuário para conciliação (somente leitura). A API atual não lista mais todas as
+/// carteiras nem tem totais da plataforma: a consulta é sempre por usuário.
 /// </summary>
 public interface IWalletAdminService
 {
-    /// <summary>GET /api/v1/admin/wallets — requer token de admin.</summary>
-    Task<PagedResult<WalletListItem>> ListAsync(WalletListFilter filter, CancellationToken ct = default);
-
-    /// <summary>GET /api/v1/admin/wallets/summary — totais da plataforma.</summary>
-    Task<WalletSummary> GetSummaryAsync(CancellationToken ct = default);
-
-    /// <summary>GET /api/v1/admin/wallets/{id}/statement — extrato de uma carteira.</summary>
-    Task<PagedResult<WalletMovement>> GetStatementAsync(string walletId, int limit = 20, string? cursor = null, CancellationToken ct = default);
+    /// <summary>
+    /// GET /api/v1/admin/wallets/{usuario_id} — saldo da carteira e uma página do extrato.
+    /// 404 (ApiException) quando o usuário ainda não tem carteira.
+    /// </summary>
+    Task<WalletDetail> GetByUserAsync(string usuarioId, int limit = 20, string? cursor = null, CancellationToken ct = default);
 }

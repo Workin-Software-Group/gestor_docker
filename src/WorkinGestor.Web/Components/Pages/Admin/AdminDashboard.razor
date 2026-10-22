@@ -1,7 +1,6 @@
 @namespace WorkinGestor.Web.Components.Pages.Admin
 @implements IDisposable
 @inject IMetricsService MetricsService
-@inject IReviewAdminService ReviewService
 
 <div class="dash-header">
     <div>
@@ -104,16 +103,19 @@ else if (_metrics is not null)
                  Caption="@(_metrics.KycPendentes > 0 ? "Aguardando análise" : "Nenhuma pendente")"
                  Highlight="@(_metrics.KycPendentes > 0)"
                  Href="/admin/kyc" />
-        @if (_reviews is not null)
-        {
-            <KpiCard Title="Avaliação Média"
-                     Value="@(_reviews.Media is null ? "—" : $"{_reviews.Media.Value.ToString("0.0", PtBr)} ★")"
-                     Icon="@Icons.Material.Filled.StarRate"
-                     Color="@(_reviews.Negativas > 0 ? Color.Warning : Color.Success)"
-                     Caption="@ReviewsCaption"
-                     Highlight="@(_reviews.Negativas > 0)"
-                     Href="@(_reviews.Negativas > 0 ? "/admin/avaliacoes?filtro=negativas" : "/admin/avaliacoes")" />
-        }
+        <KpiCard Title="Saques Pendentes"
+                 Value="@_metrics.SaquesPendentes.ToString("N0", PtBr)"
+                 Icon="@Icons.Material.Filled.AccountBalance"
+                 Color="@(_metrics.SaquesPendentes > 0 ? Color.Warning : Color.Default)"
+                 Caption="@(_metrics.SaquesPendentes > 0 ? "Aguardando aprovação ou transferência" : "Nenhum pendente")"
+                 Highlight="@(_metrics.SaquesPendentes > 0)"
+                 Href="/admin/withdrawals" />
+        <KpiCard Title="Denúncias Pendentes"
+                 Value="@_metrics.DenunciasPendentes.ToString("N0", PtBr)"
+                 Icon="@Icons.Material.Filled.Report"
+                 Color="@(_metrics.DenunciasPendentes > 0 ? Color.Warning : Color.Default)"
+                 Caption="@(_metrics.DenunciasPendentes > 0 ? "Aguardando moderação" : "Nenhuma pendente")"
+                 Highlight="@(_metrics.DenunciasPendentes > 0)" />
     </div>
 
     <div class="dash-row">
@@ -121,9 +123,12 @@ else if (_metrics is not null)
             <div class="dash-chart-head">
                 <div>
                     <h2 class="wg-card-title">Ordens de serviço por semana</h2>
-                    <span class="wg-card-caption">
-                        Últimas @_metrics.OsPorSemana.Count semanas@(_lastWeekIncomplete ? " · a última ainda está em andamento" : "")
-                    </span>
+                    @if (_metrics.OsPorSemana.Count > 0)
+                    {
+                        <span class="wg-card-caption">
+                            Últimas @_metrics.OsPorSemana.Count semanas@(_lastWeekIncomplete ? " · a última ainda está em andamento" : "")
+                        </span>
+                    }
                 </div>
                 @if (_metrics.OsPorSemana.Count > 0)
                 {
@@ -172,7 +177,7 @@ else if (_metrics is not null)
             }
             else
             {
-                <EmptyState Icon="@Icons.Material.Filled.ShowChart" Text="Sem ordens de serviço no período." />
+                <EmptyState Icon="@Icons.Material.Filled.ShowChart" Text="A API atual não envia mais a série semanal de ordens de serviço." />
             }
         </section>
 
@@ -180,12 +185,12 @@ else if (_metrics is not null)
             <h2 class="wg-card-title">Pendências</h2>
             <span class="wg-card-caption">O que precisa da sua atenção agora</span>
 
-            @if (_metrics.DisputasAbertas == 0 && _metrics.KycPendentes == 0 && NegativeReviews == 0)
+            @if (!HasPendencias)
             {
                 <div class="dash-allclear">
                     <MudIcon Icon="@Icons.Material.Filled.TaskAlt" Color="Color.Success" Size="Size.Large" />
                     <strong>Tudo em dia</strong>
-                    <span>Nenhuma disputa, verificação ou avaliação negativa aguardando.</span>
+                    <span>Nenhuma disputa, verificação, saque, denúncia ou reembolso aguardando.</span>
                 </div>
             }
             else
@@ -213,13 +218,34 @@ else if (_metrics is not null)
                             <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" Class="dash-todo-chevron" />
                         </a>
                     }
-                    @if (NegativeReviews > 0)
+                    @if (_metrics.SaquesPendentes > 0)
                     {
-                        <a class="dash-todo-item" href="/admin/avaliacoes?filtro=negativas">
-                            <span class="dash-todo-icon"><MudIcon Icon="@Icons.Material.Filled.StarHalf" Size="Size.Small" /></span>
+                        <a class="dash-todo-item" href="/admin/withdrawals">
+                            <span class="dash-todo-icon"><MudIcon Icon="@Icons.Material.Filled.AccountBalance" Size="Size.Small" /></span>
                             <span class="dash-todo-text">
-                                <strong>@Plural(NegativeReviews, "avaliação negativa", "avaliações negativas")</strong>
-                                <span>Notas 1–2★: ver o que deu errado</span>
+                                <strong>@Plural(_metrics.SaquesPendentes, "saque pendente", "saques pendentes")</strong>
+                                <span>Aprovar e concluir a transferência</span>
+                            </span>
+                            <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" Class="dash-todo-chevron" />
+                        </a>
+                    }
+                    @if (_metrics.DenunciasPendentes > 0)
+                    {
+                        <div class="dash-todo-item">
+                            <span class="dash-todo-icon"><MudIcon Icon="@Icons.Material.Filled.Report" Size="Size.Small" /></span>
+                            <span class="dash-todo-text">
+                                <strong>@Plural(_metrics.DenunciasPendentes, "denúncia pendente", "denúncias pendentes")</strong>
+                                <span>Ainda sem tela no Gestor</span>
+                            </span>
+                        </div>
+                    }
+                    @if (_metrics.ReembolsosPendentesManual > 0)
+                    {
+                        <a class="dash-todo-item" href="/admin/transactions">
+                            <span class="dash-todo-icon"><MudIcon Icon="@Icons.Material.Filled.Undo" Size="Size.Small" /></span>
+                            <span class="dash-todo-text">
+                                <strong>@Plural(_metrics.ReembolsosPendentesManual, "reembolso manual", "reembolsos manuais")</strong>
+                                <span>O gateway não estornou; precisa de ação manual</span>
                             </span>
                             <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" Class="dash-todo-chevron" />
                         </a>
@@ -431,7 +457,6 @@ else if (_metrics is not null)
     private WeeklyCount _peak = new();
     private double? _trend;
     private bool _lastWeekIncomplete;
-    private ReviewSummary? _reviews;
 
     // Reescreve o "atualizado há X" periodicamente sem refazer a chamada à API.
     private System.Threading.Timer? _ticker;
@@ -497,12 +522,9 @@ else if (_metrics is not null)
     {
         _loading = true;
         _error = null;
-        // Resumo de avaliações em paralelo; é complementar — se falhar, o card simplesmente não aparece.
-        var reviewsTask = LoadReviewsAsync();
         try
         {
             _metrics = await MetricsService.GetDashboardAsync();
-            await reviewsTask;
             _loadedAt = DateTime.Now;
             BuildChartData();
         }
@@ -551,18 +573,9 @@ else if (_metrics is not null)
             _trend = (complete[^1].Quantidade - complete[^2].Quantidade) * 100.0 / complete[^2].Quantidade;
     }
 
-    private async Task LoadReviewsAsync()
-    {
-        try { _reviews = await ReviewService.GetSummaryAsync(); }
-        catch { /* mantém o último resumo carregado (ou nenhum) */ }
-    }
-
-    private int NegativeReviews => _reviews?.Negativas ?? 0;
-
-    private string ReviewsCaption => _reviews is null ? ""
-        : _reviews.Total == 0 ? "Nenhuma avaliação ainda"
-        : _reviews.Negativas > 0 ? Plural(_reviews.Negativas, "negativa (1–2★)", "negativas (1–2★)")
-        : $"{Plural(_reviews.Total, "avaliação", "avaliações")} · nenhuma negativa";
+    private bool HasPendencias => _metrics is not null &&
+        (_metrics.DisputasAbertas + _metrics.KycPendentes + _metrics.SaquesPendentes
+         + _metrics.DenunciasPendentes + _metrics.ReembolsosPendentesManual) > 0;
 
     private static string Plural(int n, string singular, string plural) =>
         $"{n.ToString("N0", PtBr)} {(n == 1 ? singular : plural)}";

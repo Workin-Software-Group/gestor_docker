@@ -169,6 +169,11 @@
                             {
                                 <CopyableText Value="@row.CodigoOs" MaxLength="0" Label="Código da OS" />
                             }
+                            else if (!string.IsNullOrEmpty(row.OrdemServicoId))
+                            {
+                                @* A listagem atual da API traz só o ID da OS, sem o código. *@
+                                <CopyableText Value="@row.OrdemServicoId" Label="ID da OS" />
+                            }
                             else
                             {
                                 <span class="tx-muted">—</span>

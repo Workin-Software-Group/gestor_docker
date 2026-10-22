@@ -19,6 +19,6 @@ internal sealed class AuditLogService : IAuditLogService
         if (!string.IsNullOrEmpty(filter.Acao))
             query.Add($"acao={Uri.EscapeDataString(filter.Acao)}");
 
-        return _api.GetPagedAsync<AuditLogItem>("admin/logs?" + string.Join("&", query), ct);
+        return _api.GetPagedAsync<AuditLogItem>("admin/audit-logs?" + string.Join("&", query), ct);
     }
 }

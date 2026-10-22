@@ -10,7 +10,7 @@ public sealed class RequestListItem
     [JsonPropertyName("titulo")] public string? Titulo { get; set; }
     [JsonPropertyName("urgencia")] public string? Urgencia { get; set; }
     [JsonPropertyName("status")] public string Status { get; set; } = string.Empty;
-    [JsonPropertyName("propostas_recebidas")] public int PropostasRecebidas { get; set; }
+
     [JsonPropertyName("criado_em")] public DateTime? CriadoEm { get; set; }
 }
 

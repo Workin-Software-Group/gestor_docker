@@ -47,6 +47,15 @@
             </div>
         }
 
+        @if (_resolucao is DisputeResolucao.FavorCliente or DisputeResolucao.Dividido)
+        {
+            <span class="rd-label mt-4">Para onde vai o reembolso do cliente</span>
+            <MudRadioGroup T="string" @bind-Value="_destino">
+                <MudRadio T="string" Value="@("GATEWAY")" Color="Color.Primary">Estornar no meio de pagamento original</MudRadio>
+                <MudRadio T="string" Value="@("CARTEIRA")" Color="Color.Primary">Creditar na carteira Workin do cliente</MudRadio>
+            </MudRadioGroup>
+        }
+
         <MudTextField @bind-Value="_observacao"
                       Label="Observação (opcional)"
                       HelperText="Registrada junto com a decisão."
@@ -197,18 +206,21 @@
     private string _resolucao = string.Empty;
     private decimal _percentual = 50;
     private string _observacao = string.Empty;
+    private string _destino = "GATEWAY";
     private string? _error;
 
-    public record Result(string Resolucao, decimal? PercentualCliente, string? Observacao);
+    public record Result(string Resolucao, decimal? PercentualCliente, string? Observacao, string DestinoReembolso);
 
     private string Summary => _resolucao switch
     {
-        DisputeResolucao.FavorCliente => "O cliente recebe 100% do valor de volta e a disputa é encerrada.",
+        DisputeResolucao.FavorCliente => $"O cliente recebe 100% do valor de volta ({DestinoLabel}) e a disputa é encerrada.",
         DisputeResolucao.FavorPrestador => "O prestador recebe 100% do valor e a disputa é encerrada.",
         DisputeResolucao.Dividido =>
-            $"O cliente recebe {_percentual:0}% de volta e o prestador fica com {100 - _percentual:0}%. A disputa é encerrada.",
+            $"O cliente recebe {_percentual:0}% de volta ({DestinoLabel}) e o prestador fica com {100 - _percentual:0}%. A disputa é encerrada.",
         _ => "",
     };
+
+    private string DestinoLabel => _destino == "CARTEIRA" ? "na carteira Workin" : "no meio de pagamento";
 
     private void Confirm()
     {
@@ -222,7 +234,7 @@
         decimal? pct = _resolucao == DisputeResolucao.Dividido ? _percentual : null;
         string? obs = string.IsNullOrWhiteSpace(_observacao) ? null : _observacao.Trim();
 
-        MudDialog.Close(DialogResult.Ok(new Result(_resolucao, pct, obs)));
+        MudDialog.Close(DialogResult.Ok(new Result(_resolucao, pct, obs, _destino)));
     }
 
     private void Cancel() => MudDialog.Cancel();

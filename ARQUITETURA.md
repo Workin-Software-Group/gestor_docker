@@ -67,11 +67,11 @@ referência).
 
 ## Auditoria (`logs_atividade`)
 
-`app/core/audit.py::log_activity()` grava uma linha por ação administrativa relevante
-(ativar/desativar conta, decisão de KYC, resolução de disputa, CRUD de categoria, processamento
-de saque, cancelamento de solicitação). A chamada acontece **antes** do `db.commit()` do
+`app/services/admin.py::log_admin_action()` grava uma linha por ação administrativa relevante
+(ativar/desativar conta, decisão de KYC, resolução de disputa, aprovação/conclusão/recusa
+de saque, cancelamento de solicitação etc.), com o motivo e o estado antes/depois. A chamada acontece **antes** do `db.commit()` do
 endpoint, então entra na mesma transação — se o commit falhar, o log não fica órfão.
-`GET /admin/logs` (tela `/admin/auditoria`) é a única forma de ler esse histórico hoje; não há
+`GET /admin/audit-logs` (tela `/admin/auditoria`) é a única forma de ler esse histórico hoje; não há
 retenção/expurgo automático configurado.
 
 ## Exportação CSV

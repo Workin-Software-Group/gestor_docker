@@ -13,21 +13,12 @@ internal sealed class ReviewAdminService : IReviewAdminService
     {
         var query = new List<string> { $"limit={filter.Limit}" };
         if (!string.IsNullOrEmpty(filter.Tipo))
-            query.Add($"tipo={Uri.EscapeDataString(filter.Tipo)}");
-        if (filter.Nota is not null)
-            query.Add($"nota={filter.Nota}");
+            query.Add($"tipo_avaliacao={Uri.EscapeDataString(filter.Tipo)}");
         if (filter.NotaMax is not null)
             query.Add($"nota_max={filter.NotaMax}");
         if (!string.IsNullOrEmpty(filter.Cursor))
             query.Add($"cursor={Uri.EscapeDataString(filter.Cursor)}");
 
         return _api.GetPagedAsync<ReviewListItem>("admin/reviews?" + string.Join("&", query), ct);
-    }
-
-    public Task<ReviewSummary> GetSummaryAsync(string? tipo = null, CancellationToken ct = default)
-    {
-        var path = "admin/reviews/summary";
-        if (!string.IsNullOrEmpty(tipo)) path += $"?tipo={Uri.EscapeDataString(tipo)}";
-        return _api.GetAsync<ReviewSummary>(path, ct);
     }
 }

@@ -1,5 +1,8 @@
 @namespace WorkinGestor.Web.Components
 
+@* Confirmação genérica. Com ReasonLabel preenchido, mostra um campo de motivo e devolve o texto
+   digitado (string) em vez de true; ReasonRequired exige pelo menos 3 caracteres, o mínimo que a
+   API aceita nas justificativas de ações administrativas. *@
 <MudDialog>
     <DialogContent>
         <div class="confirm-body">
@@ -8,10 +11,18 @@
             </div>
             <MudText Class="confirm-text">@ContentText</MudText>
         </div>
+        @if (ReasonLabel is not null)
+        {
+            <MudTextField @bind-Value="_reason" Label="@ReasonLabel" Required="@ReasonRequired"
+                          RequiredError="Informe o motivo."
+                          HelperText="@(ReasonRequired ? "Mínimo de 3 caracteres. Fica registrado na auditoria." : "Opcional. Fica registrado na auditoria.")"
+                          Variant="Variant.Outlined" Immediate="true" Lines="2" MaxLength="1000"
+                          AutoFocus="true" Class="mt-4" />
+        }
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Color="@Color" Variant="Variant.Filled" OnClick="Confirm">@ButtonText</MudButton>
+        <MudButton Color="@Color" Variant="Variant.Filled" Disabled="@(!CanConfirm)" OnClick="Confirm">@ButtonText</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -33,9 +44,14 @@
     [Parameter] public string ButtonText { get; set; } = "Confirmar";
     [Parameter] public Color Color { get; set; } = Color.Primary;
     [Parameter] public string Icon { get; set; } = MudBlazor.Icons.Material.Filled.HelpOutline;
+    [Parameter] public string? ReasonLabel { get; set; }
+    [Parameter] public bool ReasonRequired { get; set; }
 
+    private string _reason = string.Empty;
     private string _iconBg = string.Empty;
     private string _iconFg = string.Empty;
+
+    private bool CanConfirm => ReasonLabel is null || !ReasonRequired || _reason.Trim().Length >= 3;
 
     protected override void OnParametersSet()
     {
@@ -50,6 +66,11 @@
         _iconFg = $"rgb(var({rgbVar}))";
     }
 
-    private void Confirm() => MudDialog.Close(DialogResult.Ok(true));
+    private void Confirm()
+    {
+        if (!CanConfirm) return;
+        MudDialog.Close(ReasonLabel is null ? DialogResult.Ok(true) : DialogResult.Ok(_reason.Trim()));
+    }
+
     private void Cancel() => MudDialog.Cancel();
 }

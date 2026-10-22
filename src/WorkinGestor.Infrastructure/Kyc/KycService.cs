@@ -42,7 +42,11 @@ internal sealed class KycService : IKycService
         if (!string.IsNullOrEmpty(filter.Cursor))
             query.Add($"cursor={Uri.EscapeDataString(filter.Cursor)}");
 
-        return await _api.GetPagedAsync<KycListItem>(_prefix + "admin/kyc/pending?" + string.Join("&", query), ct);
+        // GET /admin/kyc/pending gera um link assinado por arquivo e derruba a fila inteira (502) se
+        // um único arquivo falhar no Storage. O histórico filtrado por status traz os mesmos itens sem
+        // URLs; os links são gerados só ao abrir o detalhe (GET /kyc/{id}).
+        query.Add("status=PENDENTE");
+        return await _api.GetPagedAsync<KycListItem>(_prefix + "admin/kyc?" + string.Join("&", query), ct);
     }
 
     public async Task<KycDetail> GetByIdAsync(string kycId, CancellationToken ct = default)

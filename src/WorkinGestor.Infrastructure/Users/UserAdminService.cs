@@ -29,7 +29,7 @@ internal sealed class UserAdminService : IUserAdminService
             query.Add($"tipo_usuario={Uri.EscapeDataString(filter.TipoUsuario)}");
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
-            query.Add($"search={Uri.EscapeDataString(filter.Search.Trim())}");
+            query.Add($"q={Uri.EscapeDataString(filter.Search.Trim())}");
 
         if (!string.IsNullOrEmpty(filter.Cursor))
             query.Add($"cursor={Uri.EscapeDataString(filter.Cursor)}");
@@ -38,12 +38,12 @@ internal sealed class UserAdminService : IUserAdminService
         return _api.GetPagedAsync<UsuarioListItem>(path, ct);
     }
 
-    public Task ActivateAsync(string userId, bool isAtivo, CancellationToken ct = default)
+    public Task ActivateAsync(string userId, bool isAtivo, string? motivo = null, CancellationToken ct = default)
     {
-        // O endpoint retorna { id, is_ativo, message } no envelope { data: ... } — não precisamos do retorno.
+        // Desativar também derruba as sessões do usuário na API; o motivo vai para a auditoria.
         return _api.PatchAsync<object>(
             $"admin/users/{Uri.EscapeDataString(userId)}/activate",
-            new { is_ativo = isAtivo },
+            new { is_ativo = isAtivo, motivo },
             ct);
     }
 }

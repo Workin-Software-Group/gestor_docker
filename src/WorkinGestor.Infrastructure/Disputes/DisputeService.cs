@@ -25,6 +25,7 @@ internal sealed class DisputeService : IDisputeService
         string resolucao,
         decimal? percentualCliente,
         string? observacao,
+        string destinoReembolso = "GATEWAY",
         CancellationToken ct = default)
     {
         var body = new
@@ -32,6 +33,7 @@ internal sealed class DisputeService : IDisputeService
             resolucao,
             percentual_cliente = percentualCliente,
             observacao,
+            destino_reembolso = destinoReembolso,
         };
         return _api.PatchAsync<object>(
             $"disputes/{Uri.EscapeDataString(disputeId)}/resolve",

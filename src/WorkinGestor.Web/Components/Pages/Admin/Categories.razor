@@ -35,31 +35,14 @@
             {
                 <div class="cat-dup">
                     <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" />
-                    @if (NewDuplicate.IsAtivo)
-                    {
-                        <span>Já existe a categoria <strong>@NewDuplicate.Nome</strong>.</span>
-                    }
-                    else
-                    {
-                        <span>A categoria <strong>@NewDuplicate.Nome</strong> já existe, mas está inativa.</span>
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success"
-                                   StartIcon="@Icons.Material.Filled.RestoreFromTrash"
-                                   OnClick="@(() => ReactivateDuplicateAsync(NewDuplicate))">
-                            Reativar em vez de criar
-                        </MudButton>
-                    }
+                    <span>Já existe a categoria <strong>@NewDuplicate.Nome</strong>.</span>
                 </div>
             }
         </div>
 
         <div class="list-panel">
             <div class="list-toolbar">
-                <MudToggleGroup T="string" @bind-Value="_statusFilter" Size="Size.Small" Color="Color.Primary"
-                                Outlined="true" CheckMark="false" Class="list-toggle">
-                    <MudToggleItem Value="@("todas")" Text="@($"Todas ({_items.Count})")" />
-                    <MudToggleItem Value="@("ativas")" Text="@($"Ativas ({_items.Count(c => c.IsAtivo)})")" />
-                    <MudToggleItem Value="@("inativas")" Text="@($"Inativas ({_items.Count(c => !c.IsAtivo)})")" />
-                </MudToggleGroup>
+                <span class="cat-count">@_items.Count @(_items.Count == 1 ? "categoria ativa" : "categorias ativas")</span>
 
                 <MudTextField T="string" @bind-Value="_search" Placeholder="Filtrar categorias…"
                               Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Immediate="true"
@@ -102,14 +85,9 @@
                 {
                     <EmptyState Icon="@Icons.Material.Filled.SearchOff" Text="@($"Nenhuma categoria contém \"{_search}\".")" />
                 }
-                else if (_items.Count == 0)
-                {
-                    <EmptyState Icon="@Icons.Material.Filled.Category" Text="Nenhuma categoria cadastrada. Crie a primeira acima." />
-                }
                 else
                 {
-                    <EmptyState Icon="@Icons.Material.Filled.Category"
-                                Text="@(_statusFilter == "ativas" ? "Nenhuma categoria ativa." : "Nenhuma categoria inativa.")" />
+                    <EmptyState Icon="@Icons.Material.Filled.Category" Text="Nenhuma categoria ativa. Crie a primeira acima." />
                 }
             }
             else
@@ -117,7 +95,7 @@
                 <div class="cat-grid">
                     @foreach (var cat in Visible)
                     {
-                        <div class="cat-tile @(cat.IsAtivo ? "" : "cat-tile-off") @(cat.Id == _flashId ? "cat-tile-flash" : "")" @key="cat.Id">
+                        <div class="cat-tile @(cat.Id == _flashId ? "cat-tile-flash" : "")" @key="cat.Id">
                             <span class="cat-avatar" style="@AvatarStyle(cat.Nome)">@Initial(cat.Nome)</span>
 
                             @if (_editingId == cat.Id)
@@ -146,9 +124,7 @@
                             {
                                 <div class="cat-info">
                                     <span class="cat-name"><MudHighlighter Text="@cat.Nome" HighlightedText="@_search" /></span>
-                                    <span class="status-dot @(cat.IsAtivo ? "status-dot-on" : "status-dot-off")">
-                                        @(cat.IsAtivo ? "Ativa" : "Inativa")
-                                    </span>
+                                    <span class="status-dot status-dot-on">Ativa</span>
                                 </div>
 
                                 @if (_busyId == cat.Id)
@@ -158,25 +134,14 @@
                                 else
                                 {
                                     <div class="cat-actions">
-                                        @if (cat.IsAtivo)
-                                        {
-                                            <MudTooltip Text="Renomear">
-                                                <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small"
-                                                               OnClick="@(() => StartEdit(cat))" aria-label="@($"Renomear {cat.Nome}")" />
-                                            </MudTooltip>
-                                            <MudTooltip Text="Desativar">
-                                                <MudIconButton Icon="@Icons.Material.Outlined.Block" Size="Size.Small" Color="Color.Error"
-                                                               OnClick="@(() => DeactivateAsync(cat))" aria-label="@($"Desativar {cat.Nome}")" />
-                                            </MudTooltip>
-                                        }
-                                        else
-                                        {
-                                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success"
-                                                       StartIcon="@Icons.Material.Filled.RestoreFromTrash"
-                                                       OnClick="@(() => ActivateAsync(cat))">
-                                                Reativar
-                                            </MudButton>
-                                        }
+                                        <MudTooltip Text="Renomear">
+                                            <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small"
+                                                           OnClick="@(() => StartEdit(cat))" aria-label="@($"Renomear {cat.Nome}")" />
+                                        </MudTooltip>
+                                        <MudTooltip Text="Desativar">
+                                            <MudIconButton Icon="@Icons.Material.Outlined.Block" Size="Size.Small" Color="Color.Error"
+                                                           OnClick="@(() => DeactivateAsync(cat))" aria-label="@($"Desativar {cat.Nome}")" />
+                                        </MudTooltip>
                                     </div>
                                 }
                             }
@@ -223,9 +188,7 @@
         transition: border-color .15s ease, box-shadow .15s ease;
     }
     .cat-tile:hover { border-color: rgba(var(--mud-palette-primary-rgb), 0.4); }
-    .cat-tile-off { background: rgba(20,10,30,0.02); }
-    .cat-tile-off .cat-avatar { filter: grayscale(1); opacity: 0.5; }
-    .cat-tile-off .cat-name { color: var(--mud-palette-text-secondary); }
+    .cat-count { font-size: 0.85rem; color: var(--mud-palette-text-secondary); }
 
     @@keyframes cat-flash {
         from { box-shadow: 0 0 0 3px rgba(var(--mud-palette-primary-rgb), 0.35); }
@@ -249,8 +212,7 @@
     /* ações aparecem no hover (e sempre em telas de toque / foco por teclado) */
     .cat-actions { display: flex; align-items: center; opacity: 0; transition: opacity .12s ease; }
     .cat-tile:hover .cat-actions,
-    .cat-tile:focus-within .cat-actions,
-    .cat-tile-off .cat-actions { opacity: 1; }
+    .cat-tile:focus-within .cat-actions { opacity: 1; }
     @@media (hover: none) { .cat-actions { opacity: 1; } }
 
     .cat-edit { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 0.25rem; }
@@ -264,7 +226,6 @@
     private string? _error;
 
     private string _newName = string.Empty;
-    private string _statusFilter = "todas";
     private string? _search;
 
     private string? _editingId;
@@ -272,12 +233,10 @@
     private string? _busyId;
     private string? _flashId;
 
-    // Lista completa vem numa chamada só — filtro e busca são locais e instantâneos.
+    // A API só devolve as categorias ativas, numa chamada só — a busca é local e instantânea.
     private List<CategoryItem> Visible => _items
-        .Where(c => _statusFilter switch { "ativas" => c.IsAtivo, "inativas" => !c.IsAtivo, _ => true })
         .Where(c => string.IsNullOrWhiteSpace(_search) || Normalize(c.Nome).Contains(Normalize(_search)))
-        .OrderByDescending(c => c.IsAtivo)
-        .ThenBy(c => c.Nome, StringComparer.Create(new CultureInfo("pt-BR"), ignoreCase: true))
+        .OrderBy(c => c.Nome, StringComparer.Create(new CultureInfo("pt-BR"), ignoreCase: true))
         .ToList();
 
     private CategoryItem? NewDuplicate => FindByName(_newName);
@@ -350,21 +309,14 @@
             var created = await CategoryService.CreateAsync(_newName.Trim());
             _items.Add(created);
             _newName = string.Empty;
-            // Garante que a nova categoria apareça mesmo com filtro/busca ativos.
+            // Garante que a nova categoria apareça mesmo com busca ativa.
             _search = null;
-            if (_statusFilter == "inativas") _statusFilter = "todas";
             _flashId = created.Id;
             Snackbar.Add($"Categoria \"{created.Nome}\" criada.", Severity.Success);
         }
         catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
         catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
         finally { _creating = false; }
-    }
-
-    private async Task ReactivateDuplicateAsync(CategoryItem cat)
-    {
-        await ActivateAsync(cat);
-        if (cat.IsAtivo) _newName = string.Empty;
     }
 
     private void StartEdit(CategoryItem cat)
@@ -408,8 +360,8 @@
     {
         var parameters = new DialogParameters
         {
-            ["ContentText"] = $"Confirma desativar a categoria \"{item.Nome}\"? Ela some da lista mas " +
-                              "serviços já vinculados permanecem.",
+            ["ContentText"] = $"Confirma desativar a categoria \"{item.Nome}\"? Ela deixa de aparecer para os " +
+                              "usuários; serviços já vinculados permanecem. Não é possível reativar pelo Gestor.",
             ["ButtonText"] = "Desativar",
             ["Color"] = Color.Error,
             ["Icon"] = Icons.Material.Filled.Block,
@@ -422,37 +374,11 @@
         try
         {
             await CategoryService.DeactivateAsync(item.Id);
-            item.IsAtivo = false;
-            Snackbar.Add($"Categoria \"{item.Nome}\" desativada.", Severity.Info, config =>
-            {
-                // Desfazer rápido: reativa sem precisar procurar a categoria na lista.
-                config.Action = "Desfazer";
-                config.ActionColor = Color.Primary;
-                config.OnClick = _ => InvokeAsync(() => ActivateAsync(item));
-            });
+            _items.Remove(item);
+            Snackbar.Add($"Categoria \"{item.Nome}\" desativada.", Severity.Info);
         }
         catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
         catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
         finally { _busyId = null; }
-    }
-
-    private async Task ActivateAsync(CategoryItem item)
-    {
-        _busyId = item.Id;
-        StateHasChanged();
-        try
-        {
-            await CategoryService.ActivateAsync(item.Id);
-            item.IsAtivo = true;
-            _flashId = item.Id;
-            Snackbar.Add($"Categoria \"{item.Nome}\" reativada.", Severity.Success);
-        }
-        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
-        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
-        finally
-        {
-            _busyId = null;
-            StateHasChanged();
-        }
     }
 }

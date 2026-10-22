@@ -25,21 +25,6 @@
                 </MudToggleGroup>
 
                 <MudSpacer />
-                @if (_items.Count > 0)
-                {
-                    var semProposta = _items.Count(NeedsAttention);
-                    <span class="rq-insight @(semProposta > 0 ? "rq-insight-warn" : "")">
-                        <MudIcon Icon="@(semProposta > 0 ? Icons.Material.Filled.MarkEmailUnread : Icons.Material.Filled.MarkEmailRead)" Size="Size.Small" />
-                        @if (semProposta > 0)
-                        {
-                            <span><strong>@semProposta</strong> aberta(s) sem nenhuma proposta nesta página</span>
-                        }
-                        else
-                        {
-                            <span>Todas as abertas desta página têm propostas</span>
-                        }
-                    </span>
-                }
                 <MudTooltip Text="Recarregar">
                     <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
                                    Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
@@ -84,7 +69,6 @@
                         <MudTh>Cliente</MudTh>
                         <MudTh>Urgência</MudTh>
                         <MudTh>Status</MudTh>
-                        <MudTh Style="text-align:center;">Propostas</MudTh>
                         <MudTh>Criada</MudTh>
                         <MudTh Style="width: 56px;"><span class="sr-only">Ações</span></MudTh>
                     </HeaderContent>
@@ -112,20 +96,6 @@
                         <MudTd DataLabel="Status">
                             @{ var st = StatusInfo(row.Status); }
                             <MudChip T="string" Size="Size.Small" Color="@st.Color" Icon="@st.Icon" Class="my-0">@st.Label</MudChip>
-                        </MudTd>
-                        <MudTd DataLabel="Propostas" Style="text-align:center;">
-                            @if (NeedsAttention(row))
-                            {
-                                <MudTooltip Text="Aberta e sem nenhuma proposta — pode indicar categoria sem prestadores ou pedido pouco atrativo">
-                                    <span class="rq-count rq-count-zero">
-                                        <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Style="font-size: 14px;" /> 0
-                                    </span>
-                                </MudTooltip>
-                            }
-                            else
-                            {
-                                <span class="rq-count">@row.PropostasRecebidas</span>
-                            }
                         </MudTd>
                         <MudTd DataLabel="Criada"><RelativeTime Value="@row.CriadoEm" /></MudTd>
                         <MudTd DataLabel="Ações" Style="text-align:right;">
@@ -170,17 +140,6 @@
 </AuthorizeView>
 
 <style>
-    .rq-insight {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-        font-size: 0.82rem;
-        color: var(--mud-palette-text-secondary);
-    }
-    .rq-insight .mud-icon-root { color: var(--mud-palette-success-darken); }
-    .rq-insight-warn .mud-icon-root { color: var(--mud-palette-warning-darken); }
-    .rq-insight strong { color: var(--mud-palette-text-primary); }
-
     .rq-title { font-weight: 600; }
     .rq-category { font-size: 0.78rem; color: var(--mud-palette-text-secondary); margin-top: 0.1rem; }
     .rq-row-muted { opacity: 0.6; }
@@ -204,23 +163,6 @@
     .rq-urgency-bars i:nth-child(3) { height: 12px; }
     .rq-urgency-bars i.on { background: rgb(var(--urg-rgb)); }
 
-    .rq-count {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.2rem;
-        min-width: 28px;
-        padding: 1px 8px;
-        border-radius: 999px;
-        font-size: 0.8rem;
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
-        background: rgba(var(--mud-palette-primary-rgb), 0.08);
-    }
-    .rq-count-zero {
-        background: rgba(var(--mud-palette-warning-rgb), 0.18);
-        color: var(--mud-palette-warning-darken);
-    }
 </style>
 
 @code {
@@ -249,9 +191,6 @@
         "BAIXA" => new("Baixa", 1, "var(--mud-palette-success-rgb)"),
         _ => new(u ?? "—", 0, "var(--mud-palette-primary-rgb)"),
     };
-
-    private static bool NeedsAttention(RequestListItem r) =>
-        r.Status == RequestStatuses.Aberta && r.PropostasRecebidas == 0;
 
     private readonly RequestListFilter _filter = new() { Limit = 20 };
     private List<RequestListItem> _items = new();
@@ -365,14 +304,16 @@
             ["ButtonText"] = "Cancelar solicitação",
             ["Color"] = Color.Error,
             ["Icon"] = Icons.Material.Filled.Cancel,
+            ["ReasonLabel"] = "Motivo do cancelamento",
+            ["ReasonRequired"] = true,
         };
         var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar cancelamento", parameters);
         var result = await dialog.Result;
-        if (result is null || result.Canceled) return;
+        if (result is null || result.Canceled || result.Data is not string motivo) return;
 
         try
         {
-            await RequestService.CancelAsync(item.Id);
+            await RequestService.CancelAsync(item.Id, motivo);
             item.Status = RequestStatuses.Cancelada;
             Snackbar.Add("Solicitação cancelada.", Severity.Info);
         }

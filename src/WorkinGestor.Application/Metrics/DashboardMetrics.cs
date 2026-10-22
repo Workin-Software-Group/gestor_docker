@@ -25,6 +25,17 @@ public sealed class DashboardMetrics
     [JsonPropertyName("kyc_pendentes")]
     public int KycPendentes { get; set; }
 
+    [JsonPropertyName("saques_pendentes")]
+    public int SaquesPendentes { get; set; }
+
+    [JsonPropertyName("denuncias_pendentes")]
+    public int DenunciasPendentes { get; set; }
+
+    /// <summary>Reembolsos que o gateway não conseguiu estornar e precisam de ação manual.</summary>
+    [JsonPropertyName("reembolsos_pendentes_manual")]
+    public int ReembolsosPendentesManual { get; set; }
+
+    /// <summary>Não vem mais na API atual; o gráfico do dashboard some quando a lista está vazia.</summary>
     [JsonPropertyName("os_por_semana")]
     public List<WeeklyCount> OsPorSemana { get; set; } = new();
 }

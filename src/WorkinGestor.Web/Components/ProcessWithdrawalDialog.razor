@@ -1,12 +1,13 @@
 @namespace WorkinGestor.Web.Components
 
-@* Confirma o processamento de um saque: concluído (com código de transferência opcional)
-   ou falho (motivo obrigatório; o valor volta pro saldo do usuário). *@
+@* Confirma uma etapa do saque: aprovar (SOLICITADO → EM_PROCESSAMENTO, com justificativa),
+   concluir (EM_PROCESSAMENTO → CONCLUIDO, com código de transferência) ou recusar
+   (FALHOU/CANCELADO, com motivo; a API devolve o valor para a carteira do usuário). *@
 <MudDialog>
     <DialogContent>
-        <div class="pw-amount" style="--pw-rgb: var(--mud-palette-@(Success ? "success" : "error")-rgb);">
+        <div class="pw-amount" style="--pw-rgb: var(--mud-palette-@(Tone)-rgb);">
             <span class="pw-amount-icon">
-                <MudIcon Icon="@(Success ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.ErrorOutline)" />
+                <MudIcon Icon="@HeaderIcon" />
             </span>
             <div>
                 <span class="pw-amount-label">Valor do saque</span>
@@ -21,52 +22,74 @@
             <dd><CopyableText Value="@ContaBancariaId" MaxLength="0" Label="ID da conta" /></dd>
         </dl>
 
-        @if (Success)
+        @switch (Mode)
         {
-            <MudTextField @bind-Value="_texto" Label="Código de transferência (opcional)"
-                          Placeholder="Ex.: ID do PIX ou comprovante"
-                          HelperText="Ajuda a rastrear o pagamento depois."
-                          Variant="Variant.Outlined" Immediate="true" MaxLength="120" AutoFocus="true" />
-        }
-        else
-        {
-            <span class="pw-label">Motivo mais comum</span>
-            <div class="pw-reasons">
-                @foreach (var r in CommonReasons)
-                {
-                    <MudChip T="string" Size="Size.Small" Color="Color.Error"
-                             Variant="@(_texto == r ? Variant.Filled : Variant.Outlined)"
-                             OnClick="@(() => _texto = r)">
-                        @r
-                    </MudChip>
-                }
-            </div>
-            <MudTextField @bind-Value="_texto" Label="Motivo da falha" Required="true"
-                          RequiredError="Informe o motivo."
-                          HelperText="Fica registrado no saque."
-                          Variant="Variant.Outlined" Immediate="true" Lines="2" MaxLength="300" Counter="300" />
+            case WithdrawalAction.Approve:
+                <MudTextField @bind-Value="_motivo" Label="Justificativa" Required="true"
+                              RequiredError="Informe a justificativa."
+                              Placeholder="Ex.: Dados bancários conferidos"
+                              HelperText="Mínimo de 3 caracteres. Fica registrada na auditoria."
+                              Variant="Variant.Outlined" Immediate="true" Lines="2" MaxLength="1000" AutoFocus="true" />
+                break;
+
+            case WithdrawalAction.Complete:
+                <MudTextField @bind-Value="_codigo" Label="Código de transferência" Required="true"
+                              RequiredError="Informe o código da transferência."
+                              Placeholder="Ex.: ID do PIX ou comprovante"
+                              HelperText="Obrigatório. Ajuda a rastrear o pagamento depois."
+                              Variant="Variant.Outlined" Immediate="true" MaxLength="255" AutoFocus="true" Class="mb-3" />
+                <MudTextField @bind-Value="_motivo" Label="Observação (opcional)"
+                              Variant="Variant.Outlined" Immediate="true" Lines="2" MaxLength="1000" />
+                break;
+
+            default:
+                <span class="pw-label">Resultado</span>
+                <MudRadioGroup T="string" @bind-Value="_rejectStatus" Class="mb-2">
+                    <MudRadio T="string" Value="@WithdrawalStatuses.Cancelado" Color="Color.Error">Cancelado</MudRadio>
+                    <MudRadio T="string" Value="@WithdrawalStatuses.Falhou" Color="Color.Error">Falhou (a transferência não deu certo)</MudRadio>
+                </MudRadioGroup>
+
+                <span class="pw-label">Motivo mais comum</span>
+                <div class="pw-reasons">
+                    @foreach (var r in CommonReasons)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Error"
+                                 Variant="@(_motivo == r ? Variant.Filled : Variant.Outlined)"
+                                 OnClick="@(() => _motivo = r)">
+                            @r
+                        </MudChip>
+                    }
+                </div>
+                <MudTextField @bind-Value="_motivo" Label="Motivo" Required="true"
+                              RequiredError="Informe o motivo."
+                              HelperText="Mínimo de 3 caracteres. O usuário recebe esse motivo na notificação."
+                              Variant="Variant.Outlined" Immediate="true" Lines="2" MaxLength="1000" Counter="1000" />
+                break;
         }
 
-        <div class="pw-summary @(Success ? "" : "pw-summary-warn")">
+        <div class="pw-summary @(Mode == WithdrawalAction.Reject ? "pw-summary-warn" : "")">
             <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" />
             <span>
-                @if (Success)
+                @switch (Mode)
                 {
-                    <text>O saque será marcado como <strong>concluído</strong>. Confirme só depois que a transferência foi feita.</text>
-                }
-                else
-                {
-                    <text>O saque será marcado como <strong>falho</strong> e o valor volta para o saldo do usuário.</text>
+                    case WithdrawalAction.Approve:
+                        <text>O saque passa para <strong>em processamento</strong>. Depois de fazer a transferência, volte aqui para concluí-lo.</text>
+                        break;
+                    case WithdrawalAction.Complete:
+                        <text>O saque será marcado como <strong>concluído</strong>. Confirme só depois que a transferência foi feita.</text>
+                        break;
+                    default:
+                        <text>O saque será encerrado e o valor <strong>volta para a carteira</strong> do usuário.</text>
+                        break;
                 }
             </span>
         </div>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Color="@(Success ? Color.Success : Color.Error)" Variant="Variant.Filled"
-                   StartIcon="@(Success ? Icons.Material.Filled.Check : Icons.Material.Filled.Close)"
-                   Disabled="@(!Success && string.IsNullOrWhiteSpace(_texto))" OnClick="Confirm">
-            @(Success ? "Marcar como concluído" : "Marcar como falho")
+        <MudButton Color="@ConfirmColor" Variant="Variant.Filled" StartIcon="@ConfirmIcon"
+                   Disabled="@(!CanConfirm)" OnClick="Confirm">
+            @ConfirmLabel
         </MudButton>
     </DialogActions>
 </MudDialog>
@@ -137,22 +160,70 @@
         "Transferência recusada pelo banco",
     };
 
+    public enum WithdrawalAction { Approve, Complete, Reject }
+
+    /// <summary>O que o admin preencheu. Status só é usado na recusa (FALHOU ou CANCELADO).</summary>
+    public sealed record Outcome(string? Motivo, string? CodigoTransferencia, string? Status);
+
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
 
-    /// <summary>true = concluir o saque; false = marcar como falho.</summary>
-    [Parameter] public bool Success { get; set; }
+    [Parameter] public WithdrawalAction Mode { get; set; }
     [Parameter] public decimal? Valor { get; set; }
     [Parameter] public string? UsuarioId { get; set; }
     [Parameter] public string? ContaBancariaId { get; set; }
 
-    private string _texto = string.Empty;
+    private string _motivo = string.Empty;
+    private string _codigo = string.Empty;
+    private string _rejectStatus = WithdrawalStatuses.Cancelado;
+
+    private string Tone => Mode switch
+    {
+        WithdrawalAction.Approve => "info",
+        WithdrawalAction.Complete => "success",
+        _ => "error",
+    };
+
+    private string HeaderIcon => Mode switch
+    {
+        WithdrawalAction.Approve => Icons.Material.Filled.Autorenew,
+        WithdrawalAction.Complete => Icons.Material.Filled.CheckCircle,
+        _ => Icons.Material.Filled.ErrorOutline,
+    };
+
+    private Color ConfirmColor => Mode switch
+    {
+        WithdrawalAction.Approve => Color.Info,
+        WithdrawalAction.Complete => Color.Success,
+        _ => Color.Error,
+    };
+
+    private string ConfirmIcon => Mode == WithdrawalAction.Reject ? Icons.Material.Filled.Close : Icons.Material.Filled.Check;
+
+    private string ConfirmLabel => Mode switch
+    {
+        WithdrawalAction.Approve => "Aprovar saque",
+        WithdrawalAction.Complete => "Marcar como concluído",
+        _ => "Recusar saque",
+    };
+
+    // A API exige justificativa de pelo menos 3 caracteres ao aprovar e ao recusar.
+    private bool CanConfirm => Mode switch
+    {
+        WithdrawalAction.Complete => !string.IsNullOrWhiteSpace(_codigo),
+        _ => _motivo.Trim().Length >= 3,
+    };
 
     private void Confirm()
     {
-        var texto = string.IsNullOrWhiteSpace(_texto) ? null : _texto.Trim();
-        if (!Success && texto is null) return;
-        // Devolve o código (sucesso) ou o motivo (falha); string vazia = código não informado.
-        MudDialog.Close(DialogResult.Ok(texto ?? string.Empty));
+        if (!CanConfirm) return;
+        var motivo = string.IsNullOrWhiteSpace(_motivo) ? null : _motivo.Trim();
+        var outcome = Mode switch
+        {
+            WithdrawalAction.Complete => new Outcome(motivo, _codigo.Trim(), null),
+            WithdrawalAction.Reject => new Outcome(motivo, null, _rejectStatus),
+            _ => new Outcome(motivo, null, null),
+        };
+        MudDialog.Close(DialogResult.Ok(outcome));
     }
 
     private void Cancel() => MudDialog.Cancel();

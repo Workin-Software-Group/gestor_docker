@@ -36,12 +36,12 @@
                     <MudToggleItem Value="@("inativos")" Text="Inativos" />
                 </MudToggleGroup>
 
-                <MudTextField T="string" @bind-Value="_filter.Search" Placeholder="Buscar por nome ou e-mail…"
+                <MudTextField T="string" @bind-Value="_filter.Search" Placeholder="Buscar por nome, e-mail, CPF ou telefone…"
                               Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
                               Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                               DebounceInterval="400" OnDebounceIntervalElapsed="@(_ => ReloadFromStartAsync())"
                               OnClearButtonClick="@(_ => ReloadFromStartAsync())"
-                              Class="list-search" aria-label="Buscar por nome ou e-mail" />
+                              Class="list-search" aria-label="Buscar por nome, e-mail, CPF ou telefone" />
 
                 <MudSelect T="string?" Value="@_filter.TipoUsuario" ValueChanged="@OnTipoChangedAsync"
                            Placeholder="Todos os tipos" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
@@ -449,10 +449,11 @@
         {
             ["ContentText"] = willActivate
                 ? $"Confirma reativar a conta de {usuario.Nome} ({usuario.Email})? O usuário volta a poder acessar a plataforma."
-                : $"Confirma desativar a conta de {usuario.Nome} ({usuario.Email})? O usuário perde o acesso à plataforma até ser reativado.",
+                : $"Confirma desativar a conta de {usuario.Nome} ({usuario.Email})? O usuário perde o acesso à plataforma até ser reativado e todas as sessões abertas são encerradas.",
             ["ButtonText"] = willActivate ? "Reativar" : "Desativar",
             ["Color"] = willActivate ? Color.Success : Color.Error,
             ["Icon"] = willActivate ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Block,
+            ["ReasonLabel"] = "Motivo",
         };
 
         var dialog = await DialogService.ShowAsync<ConfirmDialog>($"Confirmar: {actionLabel} conta", parameters);
@@ -461,7 +462,8 @@
 
         try
         {
-            await UserAdminService.ActivateAsync(usuario.Id, willActivate);
+            var motivo = result.Data as string;
+            await UserAdminService.ActivateAsync(usuario.Id, willActivate, string.IsNullOrWhiteSpace(motivo) ? null : motivo);
             usuario.IsAtivo = willActivate;
             Snackbar.Add(
                 willActivate ? $"Conta de {usuario.Nome} reativada." : $"Conta de {usuario.Nome} desativada.",
