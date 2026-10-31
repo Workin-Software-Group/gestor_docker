@@ -11,6 +11,7 @@ using WorkinGestor.Application.Kyc;
 using WorkinGestor.Application.Metrics;
 using WorkinGestor.Application.Notifications;
 using WorkinGestor.Application.Orders;
+using WorkinGestor.Application.Portfolio;
 using WorkinGestor.Application.Profile;
 using WorkinGestor.Application.Requests;
 using WorkinGestor.Application.Reviews;
@@ -27,6 +28,7 @@ using WorkinGestor.Infrastructure.Kyc;
 using WorkinGestor.Infrastructure.Metrics;
 using WorkinGestor.Infrastructure.Notifications;
 using WorkinGestor.Infrastructure.Orders;
+using WorkinGestor.Infrastructure.Portfolio;
 using WorkinGestor.Infrastructure.Profile;
 using WorkinGestor.Infrastructure.Requests;
 using WorkinGestor.Infrastructure.Reviews;
@@ -72,6 +74,7 @@ public static class DependencyInjection
         services.AddScoped<MetricsService>();
         services.AddScoped<IMetricsService>(sp => sp.GetRequiredService<MetricsService>());
         services.AddScoped<IUserAdminService, UserAdminService>();
+        services.AddScoped<IPersonNameResolver, PersonNameResolver>();
         services.AddScoped<IKycService, KycService>();
         services.AddScoped<IDisputeService, DisputeService>();
         services.AddScoped<IWithdrawalService, WithdrawalService>();
@@ -83,6 +86,7 @@ public static class DependencyInjection
         services.AddScoped<IRequestAdminService, RequestAdminService>();
         services.AddScoped<IReviewAdminService, ReviewAdminService>();
         services.AddScoped<IWalletAdminService, WalletAdminService>();
+        services.AddScoped<IPortfolioAdminService, PortfolioAdminService>();
 
         // AuthenticationStateProvider customizado
         services.AddScoped(sp => new WorkinAuthStateProvider(

@@ -17,7 +17,7 @@ public sealed class RequestListItem
 public sealed class RequestListFilter
 {
     public string? Status { get; set; }
-    public int Limit { get; set; } = 20;
+    public int Limit { get; set; } = 10;
     public string? Cursor { get; set; }
 }
 

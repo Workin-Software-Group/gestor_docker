@@ -105,12 +105,12 @@
                             }
 
                             <div class="rv-people">
-                                @* A listagem atual da API traz só os IDs; o nome aparece se a API voltar a mandá-lo. *@
+                                @* A listagem atual da API traz só os IDs; o nome é buscado à parte (PersonName). *@
                                 @if (r.Avaliador is not null) { <Person Value="@r.Avaliador" /> }
-                                else { <span class="rv-person-id">De <CopyableText Value="@r.AvaliadorId" Label="ID de quem avaliou" /></span> }
+                                else { <span class="rv-person-id">De <PersonName Id="@r.AvaliadorId" Label="ID de quem avaliou" /></span> }
                                 <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Style="font-size: 16px;" Class="rv-arrow" />
                                 @if (r.Avaliado is not null) { <Person Value="@r.Avaliado" /> }
-                                else { <span class="rv-person-id">Para <CopyableText Value="@r.AvaliadoId" Label="ID de quem foi avaliado" /></span> }
+                                else { <span class="rv-person-id">Para <PersonName Id="@r.AvaliadoId" Label="ID de quem foi avaliado" /></span> }
                                 <span class="rv-os">
                                     <span class="rv-os-label">OS</span>
                                     @if (!string.IsNullOrEmpty(r.CodigoOs))
@@ -208,7 +208,7 @@
 @code {
     private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
 
-    private ReviewListFilter _filter = new() { Limit = 20 };
+    private ReviewListFilter _filter = new() { Limit = 10 };
     private List<ReviewListItem> _items = new();
     private bool _loading, _hasMore, _loadedOnce;
     private string? _error;

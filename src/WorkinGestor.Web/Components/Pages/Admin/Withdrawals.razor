@@ -98,7 +98,7 @@
                                 </div>
                             }
                         </MudTd>
-                        <MudTd DataLabel="Usuário"><CopyableText Value="@row.UsuarioId" Label="ID do usuário" /></MudTd>
+                        <MudTd DataLabel="Usuário"><PersonName Id="@row.UsuarioId" Label="ID do usuário" /></MudTd>
                         <MudTd DataLabel="Conta"><CopyableText Value="@row.ContaBancariaId" Label="ID da conta" /></MudTd>
                         <MudTd DataLabel="Solicitado">
                             <span class="@(IsLate(row) ? "wd-late" : null)">
@@ -227,7 +227,7 @@
     private static bool IsLate(WithdrawalListItem w) =>
         IsPending(w) && w.SolicitadoEm is not null && (DateTime.Now - RelativeTime.ToLocal(w.SolicitadoEm.Value)).TotalDays > 3;
 
-    private WithdrawalListFilter _filter = new() { Limit = 20 };
+    private WithdrawalListFilter _filter = new() { Limit = 10 };
     private List<WithdrawalListItem> _items = new();
     private bool _loading, _hasMore, _loadedOnce;
     private string? _error;

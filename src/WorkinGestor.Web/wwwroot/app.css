@@ -197,8 +197,11 @@ button:focus-visible,
     from { opacity: 0; transform: translateY(6px); }
     to   { opacity: 1; transform: none; }
 }
-.page-enter { animation: wg-fade-up .28s ease-out both; }
-.wg-stagger > * { animation: wg-fade-up .32s ease-out both; }
+/* "backwards", não "both": uma animação de transform que continua aplicada depois de terminar
+   faz o elemento virar a referência dos position: fixed de dentro dele — os painéis laterais
+   (MudDrawer) passavam a fechar para o canto da página em vez de sair da tela. */
+.page-enter { animation: wg-fade-up .28s ease-out backwards; }
+.wg-stagger > * { animation: wg-fade-up .32s ease-out backwards; }
 .wg-stagger > *:nth-child(2) { animation-delay: .04s; }
 .wg-stagger > *:nth-child(3) { animation-delay: .08s; }
 .wg-stagger > *:nth-child(4) { animation-delay: .12s; }

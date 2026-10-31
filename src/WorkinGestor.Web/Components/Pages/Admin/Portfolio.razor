@@ -1,0 +1,478 @@
+@page "/admin/portfolio"
+@inject PageStateCache PageState
+@inject IPortfolioAdminService PortfolioService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Portfólio · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <AdminBreadcrumb Current="Portfólio" />
+        <PageHeader Title="Portfólio" Subtitle="Busque um prestador para ver as fotos e vídeos do portfólio dele e remover o que for impróprio ou enganoso." />
+
+        <div class="list-panel">
+            <div class="list-toolbar">
+                <MudTextField T="string" @bind-Value="_filter.Search" Placeholder="Buscar prestador pelo nome…"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                              DebounceInterval="400" OnDebounceIntervalElapsed="@(_ => LoadAsync(reset: true))"
+                              OnClearButtonClick="@(_ => LoadAsync(reset: true))"
+                              Class="list-search" aria-label="Buscar prestador" />
+
+                <MudSpacer />
+                <MudTooltip Text="Recarregar">
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
+                                   Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                                   OnClick="@(() => LoadAsync(reset: false))" aria-label="Recarregar" />
+                </MudTooltip>
+            </div>
+
+            @if (_error is not null)
+            {
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar prestadores: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => LoadAsync(reset: false))">
+                        Tentar novamente
+                    </MudButton>
+                </div>
+            }
+            else if (_loading && !_loadedOnce)
+            {
+                <div class="list-skeleton">
+                    @for (var i = 0; i < 6; i++)
+                    {
+                        <div class="list-skeleton-row">
+                            <MudSkeleton SkeletonType="SkeletonType.Circle" Width="34px" Height="34px" />
+                            <div style="flex: 2;"><MudSkeleton Width="45%" /><MudSkeleton Width="60%" /></div>
+                            <MudSkeleton Width="90px" />
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Breakpoint="Breakpoint.Sm"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary" Context="row"
+                          Class="list-table" RowClassFunc="@((_, _) => "list-row list-row-clickable")"
+                          OnRowClick="@(async (TableRowClickEventArgs<PortfolioProvider> e) => { if (e.Item is not null) await OpenPortfolioAsync(e.Item); })">
+                    <HeaderContent>
+                        <MudTh>Prestador</MudTh>
+                        <MudTh>Categorias</MudTh>
+                        <MudTh Style="width: 48px;"><span class="sr-only">Portfólio</span></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Prestador">
+                            <div class="pf-owner">
+                                <ProviderAvatar Nome="@row.Nome" Foto="@row.FotoPerfil" />
+                                <div class="pf-owner-text">
+                                    <span class="pf-owner-name">
+                                        <MudHighlighter Text="@row.Nome" HighlightedText="@_filter.Search" />
+                                        @if (row.IsVerificado)
+                                        {
+                                            <MudTooltip Text="Verificado (KYC aprovado)">
+                                                <MudIcon Icon="@Icons.Material.Filled.Verified" Color="Color.Primary" Size="Size.Small" Class="ml-1" />
+                                            </MudTooltip>
+                                        }
+                                        @if (!row.IsAtivo)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Class="my-0 ml-1">Inativo</MudChip>
+                                        }
+                                    </span>
+                                </div>
+                            </div>
+                        </MudTd>
+                        <MudTd DataLabel="Categorias">
+                            @if (row.Categorias.Count == 0)
+                            {
+                                <span class="pf-muted">—</span>
+                            }
+                            else
+                            {
+                                <span class="pf-muted">@string.Join(", ", row.Categorias)</span>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Portfólio" Style="text-align:right;">
+                            <MudTooltip Text="Ver portfólio">
+                                <MudIconButton Icon="@Icons.Material.Filled.PhotoLibrary" Size="Size.Small"
+                                               OnClick="@(() => OpenPortfolioAsync(row))" aria-label="@($"Ver portfólio de {row.Nome}")" />
+                            </MudTooltip>
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <EmptyState Icon="@Icons.Material.Filled.PersonSearch"
+                                    Text="@(HasFilters ? "Nenhum prestador com esse nome." : "Nenhum prestador encontrado.")" />
+                    </NoRecordsContent>
+                </MudTable>
+
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit" PageSizeChanged="@OnPageSizeChangedAsync"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="prestadores"
+                               OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
+            }
+        </div>
+
+        @* ---------- galeria do portfólio (painel lateral) ---------- *@
+        <MudDrawer @bind-Open="_galleryOpen" Anchor="Anchor.End" Variant="DrawerVariant.Temporary"
+                   Width="560px" Elevation="8" Overlay="true" Class="pf-drawer">
+            @if (_selected is not null)
+            {
+                <div class="pf-drawer-head">
+                    <div class="pf-owner">
+                        <ProviderAvatar Nome="@_selected.Nome" Foto="@_selected.FotoPerfil" Large="true" />
+                        <div class="pf-owner-text">
+                            <span class="pf-drawer-eyebrow">Portfólio</span>
+                            <span class="pf-owner-name">@_selected.Nome</span>
+                            @if (_media is not null)
+                            {
+                                <span class="pf-muted">@(_media.Count == 1 ? "1 mídia" : $"{_media.Count} mídias")</span>
+                            }
+                        </div>
+                    </div>
+                    <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
+                                   OnClick="@(() => _galleryOpen = false)" aria-label="Fechar portfólio" />
+                </div>
+
+                <div class="pf-drawer-body">
+                    @if (_mediaError is not null)
+                    {
+                        <MudAlert Severity="Severity.Error" Dense="true">
+                            Erro ao carregar o portfólio: @_mediaError
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => OpenPortfolioAsync(_selected))">
+                                Tentar novamente
+                            </MudButton>
+                        </MudAlert>
+                    }
+                    else if (_media is null)
+                    {
+                        <div class="pf-grid">
+                            @for (var i = 0; i < 4; i++)
+                            {
+                                <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="200px" Class="rounded-lg" />
+                            }
+                        </div>
+                    }
+                    else if (_media.Count == 0)
+                    {
+                        <div class="pf-empty">
+                            <MudIcon Icon="@Icons.Material.Filled.PhotoLibrary" Size="Size.Large" />
+                            <span>Este prestador não tem mídias no portfólio.</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="pf-grid">
+                            @foreach (var m in _media)
+                            {
+                                var isVideo = m.Tipo == PortfolioMediaTypes.Video;
+                                var broken = _broken.Contains(m.Id);
+                                <div class="pf-card" @key="m.Id">
+                                    <div class="pf-thumb">
+                                        @if (broken)
+                                        {
+                                            <div class="pf-thumb-broken">
+                                                <MudIcon Icon="@Icons.Material.Filled.BrokenImage" />
+                                                <span>Não foi possível carregar</span>
+                                            </div>
+                                        }
+                                        else if (isVideo)
+                                        {
+                                            <video src="@m.Url" preload="metadata" controls muted
+                                                   @onerror="@(() => _broken.Add(m.Id))"></video>
+                                        }
+                                        else
+                                        {
+                                            <a href="@m.Url" target="_blank" rel="noopener noreferrer" aria-label="Abrir imagem em nova aba">
+                                                <img src="@m.Url" alt="@(m.Descricao ?? "Mídia do portfólio")" loading="lazy"
+                                                     @onerror="@(() => _broken.Add(m.Id))" />
+                                            </a>
+                                        }
+                                        <span class="pf-type">
+                                            <MudIcon Icon="@(isVideo ? Icons.Material.Filled.Videocam : Icons.Material.Filled.Image)" Size="Size.Small" />
+                                            @(isVideo ? "Vídeo" : "Foto")
+                                        </span>
+                                    </div>
+
+                                    <div class="pf-card-body">
+                                        @if (m.ReenvioNecessario)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="my-0 ml-0">Arquivo perdido — aguardando reenvio</MudChip>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(m.Descricao))
+                                        {
+                                            <span class="pf-desc">@m.Descricao</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="pf-muted">Sem descrição</span>
+                                        }
+                                        <div class="pf-card-foot">
+                                            <span class="pf-muted">
+                                                @if (m.CriadoEm is not null)
+                                                {
+                                                    <RelativeTime Value="@m.CriadoEm" />
+                                                }
+                                            </span>
+                                            <div>
+                                                <MudTooltip Text="Abrir em nova aba">
+                                                    <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small"
+                                                                   Href="@m.Url" Target="_blank" rel="noopener noreferrer"
+                                                                   aria-label="Abrir mídia em nova aba" />
+                                                </MudTooltip>
+                                                <MudTooltip Text="Remover mídia">
+                                                    <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Color="Color.Error"
+                                                                   Disabled="@(_removing == m.Id)"
+                                                                   OnClick="@(() => RemoveAsync(m))" aria-label="Remover mídia" />
+                                                </MudTooltip>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </MudDrawer>
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+<style>
+    .pf-owner { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
+    .pf-owner-text { display: flex; flex-direction: column; min-width: 0; }
+    .pf-owner-name { font-weight: 600; display: inline-flex; align-items: center; flex-wrap: wrap; }
+    .pf-muted { color: var(--mud-palette-text-secondary); font-size: 0.8rem; }
+
+    .pf-drawer { max-width: 100vw; }
+    .pf-drawer-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 1.25rem 1.5rem 1rem;
+        border-bottom: 1px solid var(--mud-palette-lines-default);
+    }
+    .pf-drawer-eyebrow {
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--mud-palette-primary);
+    }
+    .pf-drawer-body { padding: 1.25rem 1.5rem; overflow-y: auto; }
+
+    .pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.85rem; }
+    .pf-card {
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--mud-palette-lines-default);
+        border-radius: 12px;
+        overflow: hidden;
+        background: var(--mud-palette-surface);
+    }
+    .pf-thumb {
+        position: relative;
+        aspect-ratio: 4 / 3;
+        background: rgba(var(--mud-palette-primary-rgb), 0.06);
+    }
+    .pf-thumb a, .pf-thumb img, .pf-thumb video { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .pf-thumb-broken {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.3rem;
+        color: var(--mud-palette-text-secondary);
+        font-size: 0.78rem;
+    }
+    .pf-type {
+        position: absolute;
+        top: 0.5rem;
+        left: 0.5rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.1rem 0.5rem;
+        border-radius: 999px;
+        background: rgba(0, 0, 0, 0.6);
+        color: #fff;
+        font-size: 0.7rem;
+        font-weight: 600;
+        pointer-events: none;
+    }
+    .pf-card-body { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.65rem 0.75rem 0.4rem; flex: 1; }
+    .pf-desc { font-size: 0.84rem; overflow-wrap: anywhere; }
+    .pf-card-foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto; }
+
+    .pf-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 0.35rem;
+        padding: 2rem 1rem;
+        color: var(--mud-palette-text-secondary);
+        font-size: 0.86rem;
+    }
+</style>
+
+@code {
+    private PortfolioProviderFilter _filter = new() { Limit = 10 };
+    private List<PortfolioProvider> _items = new();
+    private bool _loading, _hasMore, _loadedOnce;
+    private string? _error;
+    private int _loadVersion;
+    private Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    private PortfolioProvider? _selected;
+    private bool _galleryOpen;
+    private List<PortfolioMedia>? _media;
+    private string? _mediaError;
+    private string? _removing;
+    // Mídias cujo arquivo não carregou (URL quebrada ou removida do Storage).
+    private readonly HashSet<string> _broken = new();
+
+    private bool HasFilters => !string.IsNullOrWhiteSpace(_filter.Search);
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: !RestoreState());
+
+    private async Task LoadAsync(bool reset)
+    {
+        // Descarta respostas antigas que cheguem depois de uma carga mais nova.
+        var version = ++_loadVersion;
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await PortfolioService.ListProvidersAsync(_filter);
+            if (version != _loadVersion) return;
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+            _loadedOnce = true;
+            SaveState();
+        }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
+    }
+
+    private Task OnPageSizeChangedAsync(int value)
+    {
+        _filter.Limit = value;
+        return LoadAsync(reset: true);
+    }
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    // ---------- galeria ----------
+
+    private async Task OpenPortfolioAsync(PortfolioProvider prestador)
+    {
+        _selected = prestador;
+        _galleryOpen = true;
+        _media = null;
+        _mediaError = null;
+        _broken.Clear();
+        StateHasChanged();
+
+        var prestadorId = prestador.Id;
+        try
+        {
+            var media = await PortfolioService.GetMediaAsync(prestadorId);
+            if (_selected?.Id != prestadorId) return; // trocou de prestador enquanto carregava
+            _media = media.ToList();
+        }
+        catch (Exception ex)
+        {
+            if (_selected?.Id == prestadorId) _mediaError = ex.Message;
+        }
+    }
+
+    private async Task RemoveAsync(PortfolioMedia midia)
+    {
+        if (_selected is null) return;
+        var nome = _selected.Nome;
+
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = $"Confirma remover {(midia.Tipo == PortfolioMediaTypes.Video ? "este vídeo" : "esta foto")} do portfólio de {nome}? A remoção não pode ser desfeita.",
+            ["ButtonText"] = "Remover",
+            ["Color"] = Color.Error,
+            ["Icon"] = Icons.Material.Filled.HideImage,
+            ["ReasonLabel"] = "Motivo",
+            ["ReasonRequired"] = true,
+        };
+
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar: remover mídia", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not string motivo) return;
+
+        _removing = midia.Id;
+        try
+        {
+            await PortfolioService.RemoveAsync(midia.Id, motivo);
+            _media?.Remove(midia);
+            Snackbar.Add($"Mídia removida do portfólio de {nome}.", Severity.Success);
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add($"Erro: {ex.Message}", Severity.Error);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Falha de conexão: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _removing = null;
+        }
+    }
+
+    // Ao voltar para a tela, mostra na hora o último estado (dados, filtro e página) e atualiza
+    // em segundo plano — cada chamada à API leva mais de 1 s.
+    private bool RestoreState()
+    {
+        if (!PageState.TryGet<ListSnapshot<PortfolioProvider, PortfolioProviderFilter>>("portfolio", out var s)) return false;
+        _filter = s.Filter;
+        _items = s.Items;
+        _hasMore = s.HasMore;
+        _nextCursor = s.NextCursor;
+        _pageIndex = s.PageIndex;
+        _history = s.History;
+        _loadedOnce = true;
+        return true;
+    }
+
+    private void SaveState() =>
+        PageState.Set("portfolio", new ListSnapshot<PortfolioProvider, PortfolioProviderFilter>(_filter, _items, _hasMore, _nextCursor, _pageIndex, _history));
+}

@@ -10,8 +10,8 @@
 }
 else
 {
-    <MudTooltip Text="@(_copied ? "Copiado!" : $"{Value} · clique para copiar")" Placement="Placement.Top">
-        <button type="button" class="copyable @(Mono ? "copyable-mono" : "")" @onclick="CopyAsync"
+    <MudTooltip Text="@(_copied ? "Copiado!" : Text is null ? $"{Value} · clique para copiar" : $"ID {Value} · clique para copiar")" Placement="Placement.Top">
+        <button type="button" class="copyable @(Mono ? "copyable-mono" : "") @(Text is not null ? "copyable-full" : "")" @onclick="CopyAsync"
                 @onclick:stopPropagation="true" aria-label="@($"Copiar {Value}")">
             <span class="copyable-text">@Display</span>
             <MudIcon Icon="@(_copied ? Icons.Material.Filled.Check : Icons.Material.Outlined.ContentCopy)"
@@ -39,6 +39,9 @@ else
     .copyable:hover { background: rgba(var(--mud-palette-primary-rgb), 0.08); }
     .copyable-mono { font-family: 'Consolas', 'Monaco', monospace; font-size: 0.82em; }
     .copyable-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Texto legível (ex.: nome da pessoa) aparece inteiro: quebra linha em vez de virar "…". */
+    .copyable-full { text-align: left; }
+    .copyable-full .copyable-text { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
     .copyable-icon { opacity: 0; color: var(--mud-palette-text-secondary); transition: opacity .12s ease; }
     .copyable:hover .copyable-icon,
     .copyable:focus-visible .copyable-icon { opacity: 1; }
@@ -48,7 +51,10 @@ else
 @code {
     [Parameter, EditorRequired] public string? Value { get; set; }
 
-    /// <summary>Quantos caracteres exibir antes do "…". 0 = exibe inteiro.</summary>
+    /// <summary>Texto exibido no lugar do valor (ex.: o nome da pessoa, copiando o ID). Null = exibe o próprio valor.</summary>
+    [Parameter] public string? Text { get; set; }
+
+    /// <summary>Quantos caracteres exibir antes do "…". 0 = exibe inteiro. Não se aplica a <see cref="Text"/>.</summary>
     [Parameter] public int MaxLength { get; set; } = 8;
 
     /// <summary>Fonte monoespaçada — padrão pra IDs.</summary>
@@ -60,7 +66,7 @@ else
     private bool _copied;
 
     private string Display =>
-        MaxLength > 0 && Value!.Length > MaxLength ? Value[..MaxLength] + "…" : Value!;
+        Text ?? (MaxLength > 0 && Value!.Length > MaxLength ? Value[..MaxLength] + "…" : Value!);
 
     private async Task CopyAsync()
     {

@@ -122,8 +122,8 @@
                                             }
                                             else if (item.UsuarioId is not null)
                                             {
-                                                @* A API atual não manda nome/e-mail do autor, só o ID. *@
-                                                <CopyableText Value="@item.UsuarioId" Label="ID do admin" />
+                                                @* A API atual não manda nome/e-mail do autor, só o ID; o nome é buscado à parte. *@
+                                                <PersonName Id="@item.UsuarioId" Label="ID do admin" />
                                                 <span aria-hidden="true">·</span>
                                             }
                                             @if (item.Dados is { Count: > 0 })
@@ -486,7 +486,7 @@
         return char.ToUpper(label[0]) + label[1..];
     }
 
-    private AuditLogFilter _filter = new() { Limit = 20 };
+    private AuditLogFilter _filter = new() { Limit = 10 };
     private List<AuditLogItem> _items = new();
     private bool _loading, _hasMore, _loadedOnce;
     private string? _error;

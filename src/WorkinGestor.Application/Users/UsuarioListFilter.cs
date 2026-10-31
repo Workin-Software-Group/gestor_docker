@@ -15,7 +15,7 @@ public sealed class UsuarioListFilter
     public string? Search { get; set; }
 
     /// <summary>Tamanho da página (máx 100 — limite da API).</summary>
-    public int Limit { get; set; } = 20;
+    public int Limit { get; set; } = 10;
 
     /// <summary>Cursor pra próxima página (vem de meta.next_cursor da resposta anterior).</summary>
     public string? Cursor { get; set; }

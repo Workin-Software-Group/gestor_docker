@@ -1,0 +1,57 @@
+@namespace WorkinGestor.Web.Components
+@inject IPersonNameResolver Names
+
+@* Nome de uma pessoa a partir do ID (para listagens da API que devolvem só o ID). Clicar copia o
+   ID, que também aparece no tooltip. Sem nome (não encontrado ou falha da API), mostra o ID. *@
+@if (string.IsNullOrEmpty(Id))
+{
+    <span class="copyable-empty">—</span>
+}
+else if (_loading)
+{
+    <span class="person-name-loading" aria-label="Carregando nome">
+        <MudSkeleton Width="96px" Height="1em" />
+    </span>
+}
+else
+{
+    <CopyableText Value="@Id" Text="@_name" Mono="@(_name is null)" MaxLength="@MaxIdLength" Label="@Label" />
+}
+
+<style>
+    .person-name-loading { display: inline-block; vertical-align: middle; }
+</style>
+
+@code {
+    /// <summary>ID de usuário ou, com <see cref="Prestador"/>, ID de prestador.</summary>
+    [Parameter, EditorRequired] public string? Id { get; set; }
+
+    /// <summary>O ID é da tabela de prestadores (ex.: prestador_id da OS), não de usuários.</summary>
+    [Parameter] public bool Prestador { get; set; }
+
+    /// <summary>Caracteres do ID exibidos quando não houver nome (ver <see cref="CopyableText.MaxLength"/>).</summary>
+    [Parameter] public int MaxIdLength { get; set; } = 8;
+
+    /// <summary>Descrição no aviso de "copiado" (ex.: "ID do cliente").</summary>
+    [Parameter] public string? Label { get; set; }
+
+    private string? _name;
+    private bool _loading;
+    private string? _resolvedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = (Prestador ? "p:" : "u:") + Id;
+        if (string.IsNullOrEmpty(Id) || key == _resolvedFor) return;
+        _resolvedFor = key;
+
+        var task = Prestador ? Names.GetProviderNameAsync(Id) : Names.GetUserNameAsync(Id);
+        // Já em cache: mostra direto, sem piscar o esqueleto.
+        _loading = !task.IsCompleted;
+        _name = null;
+        var name = await task;
+        if (_resolvedFor != key) return; // a linha passou a mostrar outra pessoa enquanto carregava
+        _name = name;
+        _loading = false;
+    }
+}

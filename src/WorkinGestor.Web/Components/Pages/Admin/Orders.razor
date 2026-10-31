@@ -132,8 +132,8 @@
                         <MudTd DataLabel="Valor" Style="text-align:right;">
                             <span class="os-value">@(row.ValorFinal?.ToString("C", PtBr) ?? "—")</span>
                         </MudTd>
-                        <MudTd DataLabel="Cliente"><CopyableText Value="@row.ClienteId" Label="ID do cliente" /></MudTd>
-                        <MudTd DataLabel="Prestador"><CopyableText Value="@row.PrestadorId" Label="ID do prestador" /></MudTd>
+                        <MudTd DataLabel="Cliente"><PersonName Id="@row.ClienteId" Label="ID do cliente" /></MudTd>
+                        <MudTd DataLabel="Prestador"><PersonName Id="@row.PrestadorId" Prestador="true" Label="ID do prestador" /></MudTd>
                         <MudTd DataLabel="Criada"><RelativeTime Value="@row.CriadoEm" /></MudTd>
                         <MudTd DataLabel="Detalhes" Style="text-align:right;">
                             <MudTooltip Text="Ver detalhes">
@@ -229,10 +229,10 @@
                         </dd>
 
                         <dt>Cliente</dt>
-                        <dd><CopyableText Value="@_selected.ClienteId" MaxLength="0" Label="ID do cliente" /></dd>
+                        <dd><PersonName Id="@_selected.ClienteId" MaxIdLength="0" Label="ID do cliente" /></dd>
 
                         <dt>Prestador</dt>
-                        <dd><CopyableText Value="@_selected.PrestadorId" MaxLength="0" Label="ID do prestador" /></dd>
+                        <dd><PersonName Id="@_selected.PrestadorId" Prestador="true" MaxIdLength="0" Label="ID do prestador" /></dd>
 
                         <dt>ID interno</dt>
                         <dd><CopyableText Value="@_selected.Id" MaxLength="0" Label="ID da OS" /></dd>
@@ -427,7 +427,7 @@
         _ => $"--step-rgb: var(--mud-palette-{color.ToString().ToLowerInvariant()}-rgb);",
     };
 
-    private OrderListFilter _filter = new() { Limit = 20 };
+    private OrderListFilter _filter = new() { Limit = 10 };
     private List<OrderListItem> _items = new();
     private bool _loading, _hasMore, _loadedOnce;
     private string? _error;

@@ -17,7 +17,7 @@ public sealed class OrderListFilter
 {
     public string? Status { get; set; }
     public string? CodigoOs { get; set; }
-    public int Limit { get; set; } = 20;
+    public int Limit { get; set; } = 10;
     public string? Cursor { get; set; }
 }
 

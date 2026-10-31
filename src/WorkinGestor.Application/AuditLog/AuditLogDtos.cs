@@ -17,7 +17,7 @@ public sealed class AuditLogItem
 
 public sealed class AuditLogFilter
 {
-    public int Limit { get; set; } = 20;
+    public int Limit { get; set; } = 10;
     public string? Cursor { get; set; }
     public string? Entidade { get; set; }
     public string? Acao { get; set; }

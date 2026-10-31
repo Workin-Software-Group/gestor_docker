@@ -31,7 +31,7 @@ public sealed class ReviewListFilter
     public string? Tipo { get; set; }
     /// <summary>Nota máxima (ex.: 2 = só negativas).</summary>
     public int? NotaMax { get; set; }
-    public int Limit { get; set; } = 20;
+    public int Limit { get; set; } = 10;
     public string? Cursor { get; set; }
 }
 

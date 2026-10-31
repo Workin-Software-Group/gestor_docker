@@ -75,7 +75,7 @@
                             <span class="kyc-position" title="Posição na fila">#@posicao</span>
                             <div class="kyc-head-text">
                                 <span class="kyc-label">Usuário</span>
-                                <CopyableText Value="@item.UsuarioId" MaxLength="18" Label="ID do usuário" />
+                                <PersonName Id="@item.UsuarioId" MaxIdLength="18" Label="ID do usuário" />
                             </div>
                             @if (_busyId == item.Id)
                             {
@@ -227,7 +227,7 @@
 </style>
 
 @code {
-    private KycListFilter _filter = new() { Limit = 20 };
+    private KycListFilter _filter = new() { Limit = 10 };
     private List<KycListItem> _items = new();
     private bool _loading, _hasMore, _loadedOnce;
     private string? _error;

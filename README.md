@@ -51,6 +51,7 @@ O acesso é **restrito a administradores** (`is_admin = TRUE` e conta ativa). Cl
 | **Solicitações** | `/admin/requests` | Acompanhar e cancelar solicitações de serviço |
 | **Ordens de Serviço** | `/admin/orders` | Acompanhar as ordens de serviço e seus status |
 | **Avaliações** | `/admin/avaliacoes` | Ver as avaliações da plataforma, filtrando por sentido (cliente → prestador ou prestador → cliente) e por nota máxima |
+| **Portfólio** | `/admin/portfolio` | Buscar um prestador, ver as fotos e vídeos do portfólio dele e remover mídias impróprias, com motivo obrigatório |
 | **Carteiras** | `/admin/carteiras` | Buscar um usuário e ver o saldo disponível, o valor retido e o extrato da carteira dele |
 | **Transações** | `/admin/transactions` | Histórico financeiro com filtros; exportar CSV |
 | **Categorias** | `/admin/categories` | Criar, renomear e desativar categorias de serviço (a API lista só as ativas e não tem rota para reativar) |
@@ -167,6 +168,7 @@ Contas sem `is_admin` recebem a mensagem *"Esta conta não tem acesso ao painel 
 - **Desativar um usuário:** *Usuários* → busque o usuário → menu ⋮ → **Desativar conta** (o motivo é opcional e vai para a auditoria).
 - **Cancelar uma solicitação:** *Solicitações* → menu ⋮ → **Cancelar solicitação** → informe o motivo (obrigatório).
 - **Consultar uma carteira:** *Carteiras* → busque o usuário → clique na linha para abrir saldo e extrato.
+- **Remover uma mídia do portfólio:** *Portfólio* → busque o prestador → clique na linha para abrir a galeria → ícone de lixeira na mídia → informe o motivo (obrigatório).
 - **Gerenciar categorias:** *Categorias* → **Criar categoria**, ou renomeie e desative as existentes.
 
 Toda ação administrativa fica registrada em **Auditoria**.
@@ -359,6 +361,7 @@ Para mais detalhes sobre as decisões de projeto, veja [`ARQUITETURA.md`](ARQUIT
 | Solicitações | `GET admin/requests` · `PATCH admin/requests/{id}/cancel` |
 | Ordens | `GET admin/orders` |
 | Avaliações | `GET admin/reviews` |
+| Portfólio | `GET providers?q=` · `GET portfolio/{prestador_id}` · `DELETE admin/portfolio/{midia_id}?motivo=` |
 | Carteiras | `GET admin/wallets/{usuario_id}` (saldo + extrato paginado) |
 | Transações | `GET admin/transactions` |
 | Categorias | `GET/POST categories` · `PUT/DELETE categories/{id}` |
@@ -415,5 +418,5 @@ Para uma tela de listagem, use `Admin/Users.razor` como referência (filtros, pa
 - A detecção de administrador depende da sondagem de `/admin/metrics`, porque a API ainda não retorna `is_admin` no login.
 - A exportação CSV é limitada a 2000 linhas por arquivo, para evitar respostas grandes demais.
 - A fila de KYC usa `GET admin/kyc?status=PENDENTE` em vez de `GET admin/kyc/pending`: a segunda gera um link assinado para cada arquivo e derruba a fila inteira se um único arquivo falhar no Storage.
-- Várias listagens da API atual devolvem só IDs (sem nome do usuário ou código da OS); nesses casos o Gestor mostra o ID com botão de copiar.
+- Várias listagens da API atual devolvem só IDs (sem nome do usuário ou código da OS); nesses casos o Gestor busca o nome à parte (`GET admin/users/{id}` ou `GET providers/{id}`, com cache na sessão) e mostra o nome; o ID fica no tooltip e é copiado ao clicar. Se o nome não vier, mostra o ID.
 - Ainda não há telas para os endpoints administrativos novos da API: denúncias, chat sinalizado, pagamentos do Mercado Pago, ajuste manual de carteira, detalhe e ações de OS, envio de avisos etc.

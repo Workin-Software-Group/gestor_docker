@@ -5,6 +5,7 @@ using WorkinGestor.Application.Common;
 using WorkinGestor.Application.Disputes;
 using WorkinGestor.Application.Kyc;
 using WorkinGestor.Application.Orders;
+using WorkinGestor.Application.Portfolio;
 using WorkinGestor.Application.Requests;
 using WorkinGestor.Application.Reviews;
 using WorkinGestor.Application.Transactions;
@@ -20,7 +21,7 @@ namespace WorkinGestor.Web.Components;
 /// </summary>
 public sealed class PagePrefetcher
 {
-    private const int Limit = 20;
+    private const int Limit = 10;
 
     private readonly PageStateCache _cache;
     private readonly IUserAdminService _users;
@@ -30,6 +31,7 @@ public sealed class PagePrefetcher
     private readonly IRequestAdminService _requests;
     private readonly IOrderAdminService _orders;
     private readonly IReviewAdminService _reviews;
+    private readonly IPortfolioAdminService _portfolio;
     private readonly ITransactionAdminService _transactions;
     private readonly ICategoryService _categories;
     private readonly IAuditLogService _auditLog;
@@ -45,6 +47,7 @@ public sealed class PagePrefetcher
         IRequestAdminService requests,
         IOrderAdminService orders,
         IReviewAdminService reviews,
+        IPortfolioAdminService portfolio,
         ITransactionAdminService transactions,
         ICategoryService categories,
         IAuditLogService auditLog,
@@ -58,6 +61,7 @@ public sealed class PagePrefetcher
         _requests = requests;
         _orders = orders;
         _reviews = reviews;
+        _portfolio = portfolio;
         _transactions = transactions;
         _categories = categories;
         _auditLog = auditLog;
@@ -78,6 +82,7 @@ public sealed class PagePrefetcher
             ListAsync("requests", new RequestListFilter { Limit = Limit }, _requests.ListAsync),
             ListAsync("orders", new OrderListFilter { Limit = Limit }, _orders.ListAsync),
             ListAsync("reviews", new ReviewListFilter { Limit = Limit }, _reviews.ListAsync),
+            ListAsync("portfolio", new PortfolioProviderFilter { Limit = Limit }, _portfolio.ListProvidersAsync),
             ListAsync("transactions", new TransactionListFilter { Limit = Limit }, _transactions.ListAsync),
             ListAsync("auditlog", new AuditLogFilter { Limit = Limit }, _auditLog.ListAsync),
             CategoriesAsync());

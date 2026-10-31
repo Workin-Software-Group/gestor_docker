@@ -534,7 +534,7 @@
         Statuses.FirstOrDefault(s => s.Key == status)
         ?? new(status, status, "Status não reconhecido.", Color.Default, Icons.Material.Filled.HelpOutline);
 
-    private TransactionListFilter _filter = new() { Limit = 20 };
+    private TransactionListFilter _filter = new() { Limit = 10 };
     private List<TransactionListItem> _items = new();
     private bool _loading, _hasMore, _exporting, _loadedOnce;
     private string? _error;

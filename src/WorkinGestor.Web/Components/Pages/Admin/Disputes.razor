@@ -114,7 +114,7 @@
 
                                 <div class="dsp-refs">
                                     <span><span class="dsp-ref-label">OS</span> <CopyableText Value="@d.OrdemServicoId" Label="ID da OS" /></span>
-                                    <span><span class="dsp-ref-label">Aberta por</span> <CopyableText Value="@d.AbertoPor" Label="ID do autor" /></span>
+                                    <span><span class="dsp-ref-label">Aberta por</span> <PersonName Id="@d.AbertoPor" Label="ID do autor" /></span>
                                     <span><span class="dsp-ref-label">Disputa</span> <CopyableText Value="@d.Id" Label="ID da disputa" /></span>
                                 </div>
                             </div>
@@ -270,7 +270,7 @@
             ? "dsp-age-late"
             : "";
 
-    private DisputeListFilter _filter = new() { Limit = 20 };
+    private DisputeListFilter _filter = new() { Limit = 10 };
     private List<DisputeListItem> _items = new();
     private bool _loading, _hasMore, _loadedOnce;
     private string? _error;
