@@ -1,0 +1,421 @@
+@page "/admin/denuncias"
+@inject PageStateCache PageState
+@inject IReportService ReportService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Denúncias · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <AdminBreadcrumb Current="Denúncias" />
+        <PageHeader Title="Denúncias" Subtitle="Moderação de denúncias feitas por usuários contra prestadores." />
+
+        <div class="list-panel">
+            <div class="list-toolbar">
+                <MudToggleGroup T="string" Value="@StatusKey" ValueChanged="@OnStatusChangedAsync"
+                                Size="Size.Small" Color="Color.Primary" Outlined="true" CheckMark="false" Class="list-toggle">
+                    <MudToggleItem Value="@("todas")" Text="Todas" />
+                    <MudToggleItem Value="@ReportStatus.Pendente" Text="Pendentes" />
+                    <MudToggleItem Value="@ReportStatus.Procedente" Text="Procedentes" />
+                    <MudToggleItem Value="@ReportStatus.Improcedente" Text="Improcedentes" />
+                </MudToggleGroup>
+
+                <MudSelect T="string" Value="@MotivoKey" ValueChanged="@OnMotivoChangedAsync"
+                           Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                           Label="Motivo" Style="max-width: 220px;">
+                    <MudSelectItem Value="@("todos")">Todos os motivos</MudSelectItem>
+                    @foreach (var m in Motivos)
+                    {
+                        <MudSelectItem Value="@m">@ReportReasons.Label(m)</MudSelectItem>
+                    }
+                </MudSelect>
+
+                <MudSpacer />
+                <MudTooltip Text="Recarregar">
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
+                                   Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                                   OnClick="@(() => LoadAsync(reset: false))" aria-label="Recarregar" />
+                </MudTooltip>
+            </div>
+
+            @if (_loading && _loadedOnce)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Size="Size.Small" />
+            }
+
+            @if (_error is not null)
+            {
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar denúncias: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               OnClick="@(() => LoadAsync(reset: false))">
+                        Tentar novamente
+                    </MudButton>
+                </div>
+            }
+            else if (_loading && !_loadedOnce)
+            {
+                <div class="list-skeleton">
+                    @for (var i = 0; i < 4; i++)
+                    {
+                        <div class="rpt-skeleton">
+                            <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="40px" Height="40px" Class="rounded-lg" />
+                            <div style="flex: 1;">
+                                <MudSkeleton Width="30%" />
+                                <MudSkeleton Width="90%" />
+                                <MudSkeleton Width="70%" />
+                            </div>
+                            <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="100px" Height="32px" Class="rounded-lg" />
+                        </div>
+                    }
+                </div>
+            }
+            else if (_items.Count == 0)
+            {
+                @if (_filter.Status is null or ReportStatus.Pendente)
+                {
+                    <div class="rpt-allclear">
+                        <MudIcon Icon="@Icons.Material.Filled.TaskAlt" Color="Color.Success" Size="Size.Large" />
+                        <strong>Nenhuma denúncia @(_filter.Status is null ? "registrada" : "pendente")</strong>
+                        <span>Quando um usuário denunciar um prestador pelo app, a denúncia aparece aqui.</span>
+                    </div>
+                }
+                else
+                {
+                    <EmptyState Icon="@Icons.Material.Filled.Report" Text="Nenhuma denúncia nesta situação." />
+                }
+            }
+            else
+            {
+                <ul class="rpt-list wg-stagger">
+                    @foreach (var r in _items)
+                    {
+                        var info = StatusInfo(r.Status);
+                        var expanded = _expanded.Contains(r.Id);
+                        var pendente = r.Status == ReportStatus.Pendente;
+                        var texto = string.IsNullOrWhiteSpace(r.Descricao) ? "Sem descrição informada." : r.Descricao;
+                        <li class="rpt-item @(pendente ? "" : "rpt-item-done")" @key="r.Id">
+                            <div class="rpt-icon" style="@info.IconStyle">
+                                <MudIcon Icon="@info.Icon" />
+                            </div>
+
+                            <div class="rpt-main">
+                                <div class="rpt-meta">
+                                    <MudChip T="string" Size="Size.Small" Color="@info.Color" Class="my-0">@info.Label</MudChip>
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="my-0">
+                                        @ReportReasons.Label(r.Motivo)
+                                    </MudChip>
+                                    <span class="rpt-age @AgeClass(r)">
+                                        Feita <RelativeTime Value="@r.CriadoEm" />
+                                    </span>
+                                </div>
+
+                                <p class="rpt-desc @(expanded ? "rpt-desc-open" : "") @(string.IsNullOrWhiteSpace(r.Descricao) ? "rpt-desc-empty" : "")">@texto</p>
+                                @if (texto.Length > 180)
+                                {
+                                    <button type="button" class="rpt-more" @onclick="@(() => ToggleExpanded(r.Id))">
+                                        @(expanded ? "Mostrar menos" : "Ler descrição completa")
+                                    </button>
+                                }
+
+                                @if (!pendente && !string.IsNullOrWhiteSpace(r.Observacao))
+                                {
+                                    <p class="rpt-obs"><strong>Observação:</strong> @r.Observacao</p>
+                                }
+
+                                <div class="rpt-refs">
+                                    <span><span class="rpt-ref-label">Prestador</span> <PersonName Id="@r.PrestadorId" Prestador="true" Label="ID do prestador" /></span>
+                                    @if (!string.IsNullOrEmpty(r.DenuncianteId))
+                                    {
+                                        <span><span class="rpt-ref-label">Denunciado por</span> <PersonName Id="@r.DenuncianteId" Label="ID do autor" /></span>
+                                    }
+                                    <span><span class="rpt-ref-label">Denúncia</span> <CopyableText Value="@r.Id" Label="ID da denúncia" /></span>
+                                </div>
+                            </div>
+
+                            <div class="rpt-actions">
+                                @if (pendente)
+                                {
+                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                               StartIcon="@Icons.Material.Filled.Gavel"
+                                               OnClick="@(() => ResolveAsync(r))">
+                                        Resolver
+                                    </MudButton>
+                                }
+                                else
+                                {
+                                    <span class="rpt-resolved">
+                                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success" />
+                                        Resolvida
+                                    </span>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+
+            @if (_error is null && (_items.Count > 0 || _pageIndex > 0))
+            {
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit" PageSizeChanged="@OnPageSizeChangedAsync"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="denúncias"
+                               OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
+            }
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+<style>
+    .rpt-skeleton {
+        display: flex;
+        align-items: flex-start;
+        gap: 1rem;
+        padding: 1.1rem 0;
+        border-bottom: 1px solid var(--mud-palette-lines-default);
+    }
+
+    .rpt-list { list-style: none; margin: 0; padding: 0; }
+    .rpt-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 1rem;
+        padding: 1.1rem 1.25rem;
+        border-bottom: 1px solid var(--mud-palette-lines-default);
+        transition: background-color .12s ease;
+    }
+    .rpt-item:last-child { border-bottom: 0; }
+    .rpt-item:hover { background: rgba(var(--mud-palette-primary-rgb), 0.03); }
+    .rpt-item-done .rpt-desc { color: var(--mud-palette-text-secondary); }
+
+    .rpt-icon {
+        flex-shrink: 0;
+        width: 40px; height: 40px;
+        border-radius: 11px;
+        display: flex; align-items: center; justify-content: center;
+    }
+
+    .rpt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+    .rpt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+    .rpt-age { font-size: 0.8rem; color: var(--mud-palette-text-secondary); }
+    .rpt-age-late { color: var(--mud-palette-warning-darken); font-weight: 600; }
+
+    .rpt-desc {
+        margin: 0;
+        font-size: 0.9rem;
+        line-height: 1.55;
+        color: var(--mud-palette-text-primary);
+        white-space: pre-line;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .rpt-desc-open { display: block; -webkit-line-clamp: unset; }
+    .rpt-desc-empty { font-style: italic; color: var(--mud-palette-text-secondary); }
+    .rpt-more {
+        align-self: flex-start;
+        border: 0;
+        padding: 0;
+        background: none;
+        font: inherit;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--mud-palette-primary);
+        cursor: pointer;
+    }
+    .rpt-more:hover { text-decoration: underline; }
+    .rpt-obs { margin: 0; font-size: 0.82rem; color: var(--mud-palette-text-secondary); white-space: pre-line; }
+
+    .rpt-refs { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; font-size: 0.82rem; }
+    .rpt-ref-label {
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+        margin-right: 0.35rem;
+    }
+
+    .rpt-actions { flex-shrink: 0; align-self: center; }
+    .rpt-resolved {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: var(--mud-palette-success-darken);
+    }
+
+    .rpt-allclear {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 0.3rem;
+        padding: 3rem 1rem;
+    }
+    .rpt-allclear span { font-size: 0.85rem; color: var(--mud-palette-text-secondary); }
+
+    @@media (max-width: 700px) {
+        .rpt-item { flex-wrap: wrap; }
+        .rpt-actions { width: 100%; }
+        .rpt-actions .mud-button-root { width: 100%; }
+    }
+</style>
+
+@code {
+    private sealed record StatusDef(string Label, Color Color, string Icon, string IconStyle);
+
+    private static readonly string[] Motivos =
+    {
+        ReportReasons.PerfilFalso, ReportReasons.ConteudoInadequado, ReportReasons.Golpe,
+        ReportReasons.ComportamentoAbusivo, ReportReasons.Outro,
+    };
+
+    private static StatusDef StatusInfo(string status) => status switch
+    {
+        ReportStatus.Pendente => new("Pendente", Color.Warning, Icons.Material.Filled.Report, Tone("warning")),
+        ReportStatus.Procedente => new("Procedente", Color.Error, Icons.Material.Filled.Block, Tone("error")),
+        ReportStatus.Improcedente => new("Improcedente", Color.Success, Icons.Material.Filled.Gavel, Tone("success")),
+        _ => new(status, Color.Default, Icons.Material.Filled.HelpOutline, Tone("primary")),
+    };
+
+    private static string Tone(string palette) =>
+        $"background: rgba(var(--mud-palette-{palette}-rgb), 0.14); color: rgb(var(--mud-palette-{palette}-rgb));";
+
+    // Denúncia pendente há mais de 3 dias ganha destaque.
+    private static string AgeClass(ReportListItem r) =>
+        r.Status == ReportStatus.Pendente && r.CriadoEm is not null && (DateTime.Now - RelativeTime.ToLocal(r.CriadoEm.Value)).TotalDays > 3
+            ? "rpt-age-late"
+            : "";
+
+    private ReportListFilter _filter = new() { Limit = 10 };
+    private List<ReportListItem> _items = new();
+    private bool _loading, _hasMore, _loadedOnce;
+    private string? _error;
+    private int _loadVersion;
+    private Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+    private readonly HashSet<string> _expanded = new();
+
+    private string StatusKey => _filter.Status ?? "todas";
+    private string MotivoKey => _filter.Motivo ?? "todos";
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: !RestoreState());
+
+    private async Task LoadAsync(bool reset)
+    {
+        // Descarta respostas antigas que cheguem depois de uma carga mais nova.
+        var version = ++_loadVersion;
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await ReportService.ListAsync(_filter);
+            if (version != _loadVersion) return;
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+            _loadedOnce = true;
+            SaveState();
+        }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
+    }
+
+    private Task OnStatusChangedAsync(string key)
+    {
+        _filter.Status = key == "todas" ? null : key;
+        return LoadAsync(reset: true);
+    }
+
+    private Task OnMotivoChangedAsync(string key)
+    {
+        _filter.Motivo = key == "todos" ? null : key;
+        return LoadAsync(reset: true);
+    }
+
+    private Task OnPageSizeChangedAsync(int value)
+    {
+        _filter.Limit = value;
+        return LoadAsync(reset: true);
+    }
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private void ToggleExpanded(string id)
+    {
+        if (!_expanded.Remove(id)) _expanded.Add(id);
+    }
+
+    private async Task ResolveAsync(ReportListItem item)
+    {
+        var parameters = new DialogParameters { ["Motivo"] = item.Motivo, ["Descricao"] = item.Descricao };
+        var dialog = await DialogService.ShowAsync<ResolveReportDialog>(
+            "Resolver denúncia",
+            parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not ResolveReportDialog.Result data) return;
+
+        try
+        {
+            await ReportService.ResolveAsync(item.Id, data.Decisao, data.Observacao, data.SuspenderPrestador);
+            item.Status = data.Decisao;
+            item.Observacao = data.Observacao;
+            Snackbar.Add(data.SuspenderPrestador ? "Denúncia resolvida e prestador suspenso." : "Denúncia resolvida.", Severity.Success);
+            SaveState();
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+    }
+
+    // Ao voltar para a tela, mostra na hora o último estado (dados, filtro e página) e atualiza
+    // em segundo plano — cada chamada à API leva mais de 1 s.
+    private bool RestoreState()
+    {
+        if (!PageState.TryGet<ListSnapshot<ReportListItem, ReportListFilter>>("reports", out var s)) return false;
+        _filter = s.Filter;
+        _items = s.Items;
+        _hasMore = s.HasMore;
+        _nextCursor = s.NextCursor;
+        _pageIndex = s.PageIndex;
+        _history = s.History;
+        _loadedOnce = true;
+        return true;
+    }
+
+    private void SaveState() =>
+        PageState.Set("reports", new ListSnapshot<ReportListItem, ReportListFilter>(_filter, _items, _hasMore, _nextCursor, _pageIndex, _history));
+}

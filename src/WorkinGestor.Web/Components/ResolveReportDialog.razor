@@ -1,0 +1,174 @@
+@namespace WorkinGestor.Web.Components
+
+<MudDialog>
+    <DialogContent>
+        <span class="rr-label">Motivo: @ReportReasons.Label(Motivo)</span>
+        <div class="report-quote mb-5">
+            <MudText Typo="Typo.body2" Style="white-space: pre-line;">
+                @(string.IsNullOrWhiteSpace(Descricao) ? "Sem descrição informada." : Descricao)
+            </MudText>
+        </div>
+
+        <span class="rr-label">Decisão</span>
+        <div class="rr-options" role="radiogroup" aria-label="Decisão">
+            @foreach (var opt in Options)
+            {
+                var selected = _decisao == opt.Value;
+                <button type="button" role="radio" aria-checked="@(selected ? "true" : "false")"
+                        class="rr-option @(selected ? "rr-option-selected" : "")"
+                        style="--opt-rgb: var(--mud-palette-@(opt.Palette)-rgb);"
+                        @onclick="@(() => Select(opt.Value))">
+                    <span class="rr-option-icon"><MudIcon Icon="@opt.Icon" /></span>
+                    <span class="rr-option-title">@opt.Title</span>
+                    <span class="rr-option-desc">@opt.Description</span>
+                </button>
+            }
+        </div>
+
+        @if (_decisao == ReportStatus.Procedente)
+        {
+            <MudCheckBox T="bool" @bind-Value="_suspender" Color="Color.Error" Class="mt-3">
+                Suspender o prestador
+            </MudCheckBox>
+        }
+
+        <MudTextField @bind-Value="_observacao"
+                      Label="Observação (opcional)"
+                      HelperText="Registrada junto com a decisão."
+                      Variant="Variant.Outlined"
+                      Lines="2"
+                      MaxLength="2000"
+                      Counter="2000"
+                      Immediate="true"
+                      Class="mt-4" />
+
+        @if (!string.IsNullOrEmpty(_decisao))
+        {
+            <div class="rr-summary">
+                <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" />
+                <span>@Summary</span>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Confirm"
+                   StartIcon="@Icons.Material.Filled.Gavel"
+                   Disabled="@string.IsNullOrEmpty(_decisao)">
+            Confirmar decisão
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .rr-label {
+        display: block;
+        margin-bottom: 0.4rem;
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+    }
+    .report-quote {
+        border-left: 3px solid rgba(var(--mud-palette-warning-rgb), 0.6);
+        background: rgba(var(--mud-palette-warning-rgb), 0.06);
+        border-radius: 0 8px 8px 0;
+        padding: 0.75rem 1rem;
+        max-height: 160px;
+        overflow-y: auto;
+    }
+
+    .rr-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
+    @@media (max-width: 560px) { .rr-options { grid-template-columns: 1fr; } }
+    .rr-option {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.3rem;
+        padding: 0.85rem;
+        text-align: left;
+        border-radius: 12px;
+        border: 1.5px solid var(--mud-palette-lines-default);
+        background: var(--mud-palette-surface);
+        color: var(--mud-palette-text-primary);
+        font: inherit;
+        cursor: pointer;
+        transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+    }
+    .rr-option:hover { border-color: rgba(var(--opt-rgb), 0.55); }
+    .rr-option-selected,
+    .rr-option-selected:hover {
+        border-color: rgb(var(--opt-rgb));
+        background: rgba(var(--opt-rgb), 0.07);
+        box-shadow: 0 0 0 3px rgba(var(--opt-rgb), 0.14);
+    }
+    .rr-option-icon {
+        width: 32px; height: 32px;
+        border-radius: 9px;
+        display: flex; align-items: center; justify-content: center;
+        background: rgba(var(--opt-rgb), 0.14);
+        color: rgb(var(--opt-rgb));
+        margin-bottom: 0.2rem;
+    }
+    .rr-option-title { font-size: 0.85rem; font-weight: 700; }
+    .rr-option-desc { font-size: 0.75rem; line-height: 1.4; color: var(--mud-palette-text-secondary); }
+
+    .rr-summary {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        margin-top: 1rem;
+        padding: 0.7rem 0.85rem;
+        border-radius: 10px;
+        background: rgba(var(--mud-palette-primary-rgb), 0.06);
+        font-size: 0.85rem;
+    }
+    .rr-summary .mud-icon-root { color: var(--mud-palette-primary); margin-top: 1px; }
+</style>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string Motivo { get; set; } = string.Empty;
+    [Parameter] public string? Descricao { get; set; }
+
+    private sealed record Option(string Value, string Title, string Description, string Icon, string Palette);
+
+    private static readonly Option[] Options =
+    {
+        new(ReportStatus.Procedente, "Procedente", "A denúncia tem fundamento.",
+            Icons.Material.Filled.ThumbUp, "error"),
+        new(ReportStatus.Improcedente, "Improcedente", "A denúncia não se confirma e é arquivada.",
+            Icons.Material.Filled.ThumbDown, "success"),
+    };
+
+    private string _decisao = string.Empty;
+    private bool _suspender;
+    private string _observacao = string.Empty;
+
+    public record Result(string Decisao, string? Observacao, bool SuspenderPrestador);
+
+    private string Summary => _decisao switch
+    {
+        ReportStatus.Procedente when _suspender => "A denúncia é marcada como procedente e o prestador é suspenso.",
+        ReportStatus.Procedente => "A denúncia é marcada como procedente. O prestador continua ativo.",
+        ReportStatus.Improcedente => "A denúncia é arquivada como improcedente. Nada muda para o prestador.",
+        _ => "",
+    };
+
+    private void Select(string value)
+    {
+        _decisao = value;
+        if (value != ReportStatus.Procedente) _suspender = false;
+    }
+
+    private void Confirm()
+    {
+        if (string.IsNullOrEmpty(_decisao)) return;
+        string? obs = string.IsNullOrWhiteSpace(_observacao) ? null : _observacao.Trim();
+        MudDialog.Close(DialogResult.Ok(new Result(_decisao, obs, _decisao == ReportStatus.Procedente && _suspender)));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

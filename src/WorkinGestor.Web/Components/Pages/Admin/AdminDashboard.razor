@@ -116,7 +116,8 @@ else if (_metrics is not null)
                  Icon="@Icons.Material.Filled.Report"
                  Color="@(_metrics.DenunciasPendentes > 0 ? Color.Warning : Color.Default)"
                  Caption="@(_metrics.DenunciasPendentes > 0 ? "Aguardando moderação" : "Nenhuma pendente")"
-                 Highlight="@(_metrics.DenunciasPendentes > 0)" />
+                 Highlight="@(_metrics.DenunciasPendentes > 0)"
+                 Href="/admin/denuncias" />
     </div>
 
     <div class="dash-row">
@@ -232,13 +233,14 @@ else if (_metrics is not null)
                     }
                     @if (_metrics.DenunciasPendentes > 0)
                     {
-                        <div class="dash-todo-item">
+                        <a class="dash-todo-item" href="/admin/denuncias">
                             <span class="dash-todo-icon"><MudIcon Icon="@Icons.Material.Filled.Report" Size="Size.Small" /></span>
                             <span class="dash-todo-text">
                                 <strong>@Plural(_metrics.DenunciasPendentes, "denúncia pendente", "denúncias pendentes")</strong>
-                                <span>Ainda sem tela no Gestor</span>
+                                <span>Analisar denúncias contra prestadores</span>
                             </span>
-                        </div>
+                            <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" Class="dash-todo-chevron" />
+                        </a>
                     }
                     @if (_metrics.ReembolsosPendentesManual > 0)
                     {

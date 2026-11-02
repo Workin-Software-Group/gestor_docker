@@ -6,6 +6,7 @@ using WorkinGestor.Application.Disputes;
 using WorkinGestor.Application.Kyc;
 using WorkinGestor.Application.Orders;
 using WorkinGestor.Application.Portfolio;
+using WorkinGestor.Application.Reports;
 using WorkinGestor.Application.Requests;
 using WorkinGestor.Application.Reviews;
 using WorkinGestor.Application.Transactions;
@@ -27,6 +28,7 @@ public sealed class PagePrefetcher
     private readonly IUserAdminService _users;
     private readonly IKycService _kyc;
     private readonly IDisputeService _disputes;
+    private readonly IReportService _reports;
     private readonly IWithdrawalService _withdrawals;
     private readonly IRequestAdminService _requests;
     private readonly IOrderAdminService _orders;
@@ -43,6 +45,7 @@ public sealed class PagePrefetcher
         IUserAdminService users,
         IKycService kyc,
         IDisputeService disputes,
+        IReportService reports,
         IWithdrawalService withdrawals,
         IRequestAdminService requests,
         IOrderAdminService orders,
@@ -57,6 +60,7 @@ public sealed class PagePrefetcher
         _users = users;
         _kyc = kyc;
         _disputes = disputes;
+        _reports = reports;
         _withdrawals = withdrawals;
         _requests = requests;
         _orders = orders;
@@ -78,6 +82,7 @@ public sealed class PagePrefetcher
             UsersAndWalletsAsync(),
             ListAsync("kyc", new KycListFilter { Limit = Limit }, _kyc.ListPendingAsync),
             ListAsync("disputes", new DisputeListFilter { Limit = Limit }, _disputes.ListAsync),
+            ListAsync("reports", new ReportListFilter { Limit = Limit }, _reports.ListAsync),
             ListAsync("withdrawals", new WithdrawalListFilter { Limit = Limit }, _withdrawals.ListAsync),
             ListAsync("requests", new RequestListFilter { Limit = Limit }, _requests.ListAsync),
             ListAsync("orders", new OrderListFilter { Limit = Limit }, _orders.ListAsync),
