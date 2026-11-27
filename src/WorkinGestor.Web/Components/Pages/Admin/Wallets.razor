@@ -75,7 +75,8 @@
                                 <span class="wl-avatar">@Initials(row.Nome)</span>
                                 <div class="wl-owner-text">
                                     <span class="wl-owner-name">
-                                        <MudHighlighter Text="@row.Nome" HighlightedText="@_filter.Search" />
+                                        @* span: no contêiner flex, o espaço antes do trecho realçado sumia ("JoaoNalin"). *@
+                                        <span><MudHighlighter Text="@row.Nome" HighlightedText="@_filter.Search" /></span>
                                         @if (!row.IsAtivo)
                                         {
                                             <MudChip T="string" Size="Size.Small" Class="my-0 ml-1">Inativo</MudChip>

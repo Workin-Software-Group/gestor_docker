@@ -325,7 +325,7 @@
                         <dt>Criada em</dt>
                         <dd>
                             @(_selected.CriadoEm?.ToString("dd/MM/yyyy 'às' HH:mm") ?? "—")
-                            @if (_selected.CriadoEm is not null)
+                            @if (_selected.CriadoEm is not null && RelativeTime.IsRecent(_selected.CriadoEm.Value))
                             {
                                 <span class="tx-muted">(@RelativeTime.Format(_selected.CriadoEm.Value))</span>
                             }

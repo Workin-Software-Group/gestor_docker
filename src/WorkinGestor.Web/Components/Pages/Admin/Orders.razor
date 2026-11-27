@@ -222,9 +222,12 @@
 
                         <dt>Criada em</dt>
                         <dd>@((_selected.CriadoEm is null ? null : RelativeTime.ToLocal(_selected.CriadoEm.Value).ToString("dd/MM/yyyy 'às' HH:mm")) ?? "—")
-                            @if (_selected.CriadoEm is not null)
+                            @* Só quando o relativo acrescenta algo ("há 2 h", "ontem"): depois de 7 dias ele vira
+                               a própria data e a linha ficava "02/11/2026 às 17:05(02/11/2026)". *@
+                            @if (_selected.CriadoEm is not null
+                                 && RelativeTime.IsRecent(_selected.CriadoEm.Value))
                             {
-                                <span class="os-muted">(@RelativeTime.Format(_selected.CriadoEm.Value))</span>
+                                <span class="os-muted">&nbsp;(@RelativeTime.Format(_selected.CriadoEm.Value))</span>
                             }
                         </dd>
 
@@ -398,6 +401,7 @@
     public static readonly StatusDef[] Flow =
     {
         new(OrderStatuses.AguardandoPagamento, "Aguardando pgto.", "Cliente ainda não pagou a OS.", Color.Warning, Icons.Material.Filled.HourglassTop),
+        new(OrderStatuses.AguardandoAgendamento, "Aguardando agenda", "Pagamento confirmado; falta combinar a data com o prestador.", Color.Warning, Icons.Material.Filled.EventNote),
         new(OrderStatuses.Agendado, "Agendada", "Pagamento confirmado; serviço agendado com o prestador.", Color.Info, Icons.Material.Filled.Event),
         new(OrderStatuses.EmAndamento, "Em andamento", "O prestador está executando o serviço.", Color.Primary, Icons.Material.Filled.Construction),
         new(OrderStatuses.Concluido, "Aguardando aprovação", "Prestador marcou como concluída; falta o cliente aprovar.", Color.Tertiary, Icons.Material.Filled.RateReview),
@@ -413,7 +417,12 @@
 
     public static StatusDef StatusInfo(string status) =>
         Flow.Concat(Exceptions).FirstOrDefault(s => s.Key == status)
-        ?? new(status, status, "Status não reconhecido.", Color.Default, Icons.Material.Filled.HelpOutline);
+        ?? new(status, Humanize(status), $"Status \"{status}\" ainda não mapeado no Gestor.", Color.Default, Icons.Material.Filled.HelpOutline);
+
+    // Status novo da API que o Gestor ainda não conhece: "AGUARDANDO_X" vira "Aguardando x" em vez do código cru.
+    private static string Humanize(string status) =>
+        string.IsNullOrWhiteSpace(status) ? "—"
+        : char.ToUpperInvariant(status[0]) + status[1..].Replace('_', ' ').ToLowerInvariant();
 
     private static int? StepIndex(string status)
     {

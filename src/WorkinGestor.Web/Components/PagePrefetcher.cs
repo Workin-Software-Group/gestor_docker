@@ -96,9 +96,11 @@ public sealed class PagePrefetcher
     private async Task ListAsync<TItem, TFilter>(
         string key, TFilter filter, Func<TFilter, CancellationToken, Task<PagedResult<TItem>>> load)
     {
+        var generation = _generation;
         try
         {
             var page = await load(filter, CancellationToken.None);
+            if (generation != _generation) return;
             Store(key, filter, page);
         }
         catch (Exception ex)
@@ -110,9 +112,11 @@ public sealed class PagePrefetcher
     // Usuários e Carteiras abrem com a mesma consulta: uma chamada só, duas entradas no cache.
     private async Task UsersAndWalletsAsync()
     {
+        var generation = _generation;
         try
         {
             var page = await _users.ListAsync(new UsuarioListFilter { Limit = Limit });
+            if (generation != _generation) return;
             Store("users", new UsuarioListFilter { Limit = Limit }, page);
             Store("wallets", new UsuarioListFilter { Limit = Limit }, page);
         }
@@ -124,10 +128,11 @@ public sealed class PagePrefetcher
 
     private async Task CategoriesAsync()
     {
+        var generation = _generation;
         try
         {
             var list = (await _categories.ListAllAsync()).ToList();
-            if (!_cache.TryGet<List<CategoryItem>>("categories", out _)) _cache.Set("categories", list);
+            if (generation == _generation && !_cache.TryGet<List<CategoryItem>>("categories", out _)) _cache.Set("categories", list);
         }
         catch (Exception ex)
         {
@@ -136,7 +141,15 @@ public sealed class PagePrefetcher
     }
 
     /// <summary>Permite pré-carregar de novo no próximo login (mesmo circuito).</summary>
-    public void Reset() => _started = false;
+    /// Também invalida cargas ainda em voo: se terminarem depois do logout, não gravam no cache
+    /// os dados da sessão anterior (o próximo admin na mesma aba veria dados de outra conta).
+    public void Reset()
+    {
+        _started = false;
+        _generation++;
+    }
+
+    private int _generation;
 
     // Se a página já foi aberta e guardou o próprio estado (que pode ter filtro), não sobrescreve.
     private void Store<TItem, TFilter>(string key, TFilter filter, PagedResult<TItem> page)

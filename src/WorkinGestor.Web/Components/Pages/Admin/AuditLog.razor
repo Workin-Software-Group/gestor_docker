@@ -118,16 +118,19 @@
                                             @if (item.AutorEmail is not null)
                                             {
                                                 <span>@item.AutorEmail</span>
-                                                <span aria-hidden="true">·</span>
                                             }
                                             else if (item.UsuarioId is not null)
                                             {
                                                 @* A API atual não manda nome/e-mail do autor, só o ID; o nome é buscado à parte. *@
                                                 <PersonName Id="@item.UsuarioId" Label="ID do admin" />
-                                                <span aria-hidden="true">·</span>
                                             }
                                             @if (item.Dados is { Count: > 0 })
                                             {
+                                                @* Separador só entre dois itens — antes ficava "Admin ·" solto quando não havia dados brutos. *@
+                                                @if (item.AutorEmail is not null || item.UsuarioId is not null)
+                                                {
+                                                    <span aria-hidden="true">·</span>
+                                                }
                                                 <button type="button" class="au-raw-toggle" @onclick="@(() => ToggleRaw(item.Id))">
                                                     @(open ? "Ocultar dados brutos" : "Ver dados brutos")
                                                 </button>

@@ -25,7 +25,9 @@ else
         display: inline-flex;
         align-items: center;
         gap: 0.3rem;
-        max-width: 100%;
+        /* O padding lateral é compensado pela margem negativa; o max-width precisa somar esses
+           12px, senão o texto sempre perdia o final ("fulano@gmail.co…") mesmo com espaço sobrando. */
+        max-width: calc(100% + 12px);
         padding: 1px 6px;
         margin: 0 -6px;
         border: 0;

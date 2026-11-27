@@ -21,6 +21,9 @@ else
     public static DateTime ToLocal(DateTime value) =>
         value.Kind == DateTimeKind.Utc ? value.ToLocalTime() : value;
 
+    /// <summary>True se o formato relativo diz algo além da data ("há 2 h", "ontem"); depois de 7 dias ele é a própria data.</summary>
+    public static bool IsRecent(DateTime value) => (DateTime.Now - ToLocal(value)).TotalDays < 7;
+
     public static string Format(DateTime value)
     {
         var local = ToLocal(value);

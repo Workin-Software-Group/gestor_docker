@@ -20,13 +20,27 @@ public static class CsvExport
         return sb.ToString();
     }
 
-    private static string Escape(string value)
+    internal static string Escape(string? value)
     {
         value ??= string.Empty;
-        return value.Contains(';') || value.Contains('"') || value.Contains('\n')
+
+        // Injeção de fórmula (CSV injection): nome, descrição e motivo vêm de usuários do app. Uma
+        // célula começando com = + - @ é executada como fórmula pelo Excel na máquina do admin
+        // (ex.: "=HYPERLINK(...)"). O apóstrofo faz o Excel tratar como texto. Valores negativos
+        // ("-12,50") continuam números.
+        if (value.Length > 0 && IsFormulaStart(value)) value = "'" + value;
+
+        return value.IndexOfAny(new[] { ';', '"', '\n', '\r' }) >= 0
             ? $"\"{value.Replace("\"", "\"\"")}\""
             : value;
     }
+
+    private static bool IsFormulaStart(string value) => value[0] switch
+    {
+        '=' or '+' or '@' or '\t' or '\r' => true,
+        '-' => value.Length == 1 || !(char.IsDigit(value[1]) || value[1] is ',' or '.'),
+        _ => false,
+    };
 
     public static async Task DownloadAsync(IJSRuntime js, string filename, string csvContent)
     {

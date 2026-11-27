@@ -3,7 +3,7 @@
 @inject WorkinAuthStateProvider AuthStateProvider
 @inject NavigationManager Navigation
 @inject UnreadNotificationsState Unread
-@inject WorkinApiClient Api
+@inject ApiSession ApiSession
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 @inject PagePrefetcher Prefetcher
@@ -47,7 +47,9 @@
                             @context.User.Identity?.Name
                             @if (context.User.IsInRole("Admin"))
                             {
-                                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="ml-2">ADMIN</MudChip>
+                                @* Laranja sobre a AppBar roxa ficava quase ilegível: contorno na cor do texto da barra. *@
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ml-2"
+                                         Style="color: inherit; border-color: currentColor; font-weight: 600; letter-spacing: .04em;">ADMIN</MudChip>
                             }
                         </MudText>
                     </MudButton>
@@ -101,7 +103,7 @@
 
     protected override void OnInitialized()
     {
-        Api.OnUnauthorized += HandleUnauthorized;
+        ApiSession.Unauthorized += HandleUnauthorized;
         Unread.Changed += HandleUnreadChanged;
     }
 
@@ -130,10 +132,15 @@
         await JS.InvokeVoidAsync("workinTheme.set", _isDarkMode ? "dark" : "light");
     }
 
+    // Várias requests em paralelo (ex.: o pré-carregamento) podem receber 401 juntas: encerra uma vez só.
+    private bool _signingOut;
+
     private void HandleUnauthorized()
     {
         _ = InvokeAsync(async () =>
         {
+            if (_signingOut) return;
+            _signingOut = true;
             await AuthStateProvider.ForceSignOutAsync();
             ClearPageState();
             Snackbar.Add("Sessão expirada ou acesso negado. Faça login novamente.", Severity.Warning);
@@ -143,7 +150,7 @@
 
     public void Dispose()
     {
-        Api.OnUnauthorized -= HandleUnauthorized;
+        ApiSession.Unauthorized -= HandleUnauthorized;
         Unread.Changed -= HandleUnreadChanged;
     }
 

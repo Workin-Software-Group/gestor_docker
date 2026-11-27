@@ -26,7 +26,7 @@
 {
     @* Esqueleto no formato final da tela: evita o "pulo" do conteúdo quando os dados chegam. *@
     <div class="kpi-grid">
-        @for (var i = 0; i < 6; i++)
+        @for (var i = 0; i < 8; i++) @* mesmo número de cards da tela final *@
         {
             <div class="kpi-skeleton">
                 <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="48px" Height="48px" Class="rounded-lg" />
@@ -179,7 +179,7 @@ else if (_metrics is not null)
             }
             else
             {
-                <EmptyState Icon="@Icons.Material.Filled.ShowChart" Text="A API atual não envia mais a série semanal de ordens de serviço." />
+                <EmptyState Icon="@Icons.Material.Filled.ShowChart" Text="Ainda não há dados semanais de ordens de serviço para exibir." />
             }
         </section>
 
@@ -309,10 +309,14 @@ else if (_metrics is not null)
 
     .kpi-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        /* 8 cards: 4 colunas fechando 2 linhas cheias. Com auto-fit, telas largas ficavam com
+           6 + 2 (um buraco enorme na 2ª linha) e os rótulos quebravam por falta de largura. */
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 1.1rem;
         margin-bottom: 1.25rem;
     }
+    @@media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @@media (max-width: 560px) { .kpi-grid { grid-template-columns: minmax(0, 1fr); } }
     .kpi-skeleton {
         display: flex;
         align-items: center;

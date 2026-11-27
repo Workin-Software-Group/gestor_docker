@@ -86,10 +86,10 @@ internal sealed class KycService : IKycService
     // completa com o host da API que a emitiu.
     private string? UrlAbsoluta(string? url)
     {
-        if (string.IsNullOrWhiteSpace(url)) return url;
-        if (Uri.IsWellFormedUriString(url, UriKind.Absolute)) return CorrigirSupabase(url);
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        if (Uri.IsWellFormedUriString(url, UriKind.Absolute)) return SafeUrl.HttpOnly(CorrigirSupabase(url));
         var baseUri = new Uri(ApiSeparada ? _prefix : _api.BaseAddress?.ToString() ?? "/", UriKind.Absolute);
-        return new Uri(baseUri, url).ToString();
+        return SafeUrl.HttpOnly(new Uri(baseUri, url).ToString());
     }
 
     // A API monta a signed URL do Supabase sem o "/storage/v1" ("https://x.supabase.co/object/sign/..."),

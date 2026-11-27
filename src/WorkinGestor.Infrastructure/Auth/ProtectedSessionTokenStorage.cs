@@ -28,6 +28,13 @@ internal sealed class ProtectedSessionTokenStorage : ITokenStorage
         await _storage.SetAsync(KeyUsuario, JsonSerializer.Serialize(usuario));
     }
 
+    public async Task UpdateTokensAsync(string accessToken, string refreshToken)
+    {
+        await _storage.SetAsync(KeyAccessToken, accessToken);
+        _accessToken = accessToken;
+        await _storage.SetAsync(KeyRefreshToken, refreshToken);
+    }
+
     public async Task<string?> GetAccessTokenAsync()
     {
         if (_accessToken is not null) return _accessToken;

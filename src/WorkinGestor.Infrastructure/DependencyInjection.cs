@@ -54,6 +54,9 @@ public static class DependencyInjection
         // Opções da API (lê seção "WorkinApi" do appsettings.json)
         services.Configure<WorkinApiOptions>(configuration.GetSection(WorkinApiOptions.SectionName));
 
+        // Estado da sessão com a API, único por circuito (o WorkinApiClient abaixo é transient).
+        services.AddScoped<ApiSession>();
+
         // HttpClient tipado: o WorkinApiClient injeta Bearer token manualmente em cada request
         // (lendo do ITokenStorage no construtor), evitando problemas de timing/escopo do
         // HttpClientFactory que ocorriam com DelegatingHandler.

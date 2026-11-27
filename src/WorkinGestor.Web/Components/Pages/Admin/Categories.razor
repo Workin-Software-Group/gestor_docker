@@ -124,7 +124,7 @@
                             else
                             {
                                 <div class="cat-info">
-                                    <span class="cat-name"><MudHighlighter Text="@cat.Nome" HighlightedText="@_search" /></span>
+                                    <span class="cat-name" title="@cat.Nome"><MudHighlighter Text="@cat.Nome" HighlightedText="@_search" /></span>
                                     <span class="status-dot status-dot-on">Ativa</span>
                                 </div>
 
@@ -207,7 +207,8 @@
         font-size: 0.95rem;
     }
     .cat-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
-    .cat-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Até 2 linhas: com nowrap, nomes como "Higienização de Estofados" viravam "…" sem como ler. */
+    .cat-name { font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
     .cat-info .status-dot { font-size: 0.75rem; }
 
     /* ações aparecem no hover (e sempre em telas de toque / foco por teclado) */

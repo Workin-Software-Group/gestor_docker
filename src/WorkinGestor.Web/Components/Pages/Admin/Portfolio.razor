@@ -68,7 +68,8 @@
                                 <ProviderAvatar Nome="@row.Nome" Foto="@row.FotoPerfil" />
                                 <div class="pf-owner-text">
                                     <span class="pf-owner-name">
-                                        <MudHighlighter Text="@row.Nome" HighlightedText="@_filter.Search" />
+                                        @* span: no contêiner flex, o espaço antes do trecho realçado sumia ("JoaoNalin"). *@
+                                        <span><MudHighlighter Text="@row.Nome" HighlightedText="@_filter.Search" /></span>
                                         @if (row.IsVerificado)
                                         {
                                             <MudTooltip Text="Verificado (KYC aprovado)">

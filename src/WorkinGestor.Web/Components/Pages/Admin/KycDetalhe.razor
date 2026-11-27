@@ -53,7 +53,7 @@
                             <span class="kd-label">Enviado</span>
                             <span>
                                 @(_kyc.CriadoEm?.ToString("dd/MM/yyyy 'às' HH:mm") ?? "—")
-                                @if (_kyc.CriadoEm is not null)
+                                @if (_kyc.CriadoEm is not null && RelativeTime.IsRecent(_kyc.CriadoEm.Value))
                                 {
                                     <span class="kd-muted">(@RelativeTime.Format(_kyc.CriadoEm.Value))</span>
                                 }

@@ -23,7 +23,10 @@ internal sealed class PortfolioAdminService : IPortfolioAdminService
     public async Task<IReadOnlyList<PortfolioMedia>> GetMediaAsync(string prestadorId, CancellationToken ct = default)
     {
         var items = await _api.GetAsync<List<PortfolioMedia>?>($"portfolio/{Uri.EscapeDataString(prestadorId)}", ct);
-        return items ?? new List<PortfolioMedia>();
+        if (items is null) return new List<PortfolioMedia>();
+        // A URL vai pra href/src na tela: descarta esquemas que não sejam http(s) (ex.: javascript:).
+        foreach (var m in items) m.Url = SafeUrl.HttpOnly(m.Url) ?? string.Empty;
+        return items;
     }
 
     public Task RemoveAsync(string midiaId, string motivo, CancellationToken ct = default) =>
