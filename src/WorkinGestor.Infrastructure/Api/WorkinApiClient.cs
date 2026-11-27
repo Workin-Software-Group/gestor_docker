@@ -90,7 +90,7 @@ public sealed class WorkinApiClient
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken ct)
     {
         var (request, token) = await CreateAuthorizedRequestAsync(method, path, body);
-        var response = await _http.SendAsync(request, ct);
+        var response = await SendThrottledAsync(request, ct);
 
         if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized
             && token is not null
@@ -101,9 +101,18 @@ public sealed class WorkinApiClient
             response.Dispose();
             request.Dispose();
             (request, _) = await CreateAuthorizedRequestAsync(method, path, body);
-            response = await _http.SendAsync(request, ct);
+            response = await SendThrottledAsync(request, ct);
         }
         return response;
+    }
+
+    // Fila por circuito (ver ApiSession.Throttle). O corpo já vem lido quando SendAsync retorna
+    // (ResponseContentRead), então a vaga é liberada só depois da resposta completa.
+    private async Task<HttpResponseMessage> SendThrottledAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        await _session.Throttle.WaitAsync(ct);
+        try { return await _http.SendAsync(request, ct); }
+        finally { _session.Throttle.Release(); }
     }
 
     /// <summary>

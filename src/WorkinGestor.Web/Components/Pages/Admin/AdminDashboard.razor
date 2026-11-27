@@ -1,6 +1,7 @@
 @namespace WorkinGestor.Web.Components.Pages.Admin
 @implements IDisposable
 @inject IMetricsService MetricsService
+@inject IPaymentAdminService PaymentService
 @inject PageStateCache PageState
 
 <div class="dash-header">
@@ -192,7 +193,7 @@ else if (_metrics is not null)
                 <div class="dash-allclear">
                     <MudIcon Icon="@Icons.Material.Filled.TaskAlt" Color="Color.Success" Size="Size.Large" />
                     <strong>Tudo em dia</strong>
-                    <span>Nenhuma disputa, verificação, saque, denúncia ou reembolso aguardando.</span>
+                    <span>Nenhuma disputa, verificação, saque, denúncia, Pix ou reembolso aguardando.</span>
                 </div>
             }
             else
@@ -238,6 +239,26 @@ else if (_metrics is not null)
                             <span class="dash-todo-text">
                                 <strong>@Plural(_metrics.DenunciasPendentes, "denúncia pendente", "denúncias pendentes")</strong>
                                 <span>Analisar denúncias contra prestadores</span>
+                            </span>
+                            <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" Class="dash-todo-chevron" />
+                        </a>
+                    }
+                    @if (_pix is { Pendentes: > 0 } pix)
+                    {
+                        <a class="dash-todo-item @(pix.Vencidos > 0 ? "dash-todo-warn" : "")" href="/admin/pagamentos?status=pending">
+                            <span class="dash-todo-icon"><MudIcon Icon="@Icons.Material.Filled.Pix" Size="Size.Small" /></span>
+                            <span class="dash-todo-text">
+                                <strong>@(Plural(pix.Pendentes, "Pix pendente", "Pix pendentes"))@(pix.TemMais ? "+" : "")</strong>
+                                <span>
+                                    @if (pix.Vencidos > 0)
+                                    {
+                                        @($"{Plural(pix.Vencidos, "com prazo vencido", "com prazo vencido")} — reconsultar no Mercado Pago")
+                                    }
+                                    else
+                                    {
+                                        <text>Aguardando o cliente pagar</text>
+                                    }
+                                </span>
                             </span>
                             <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" Class="dash-todo-chevron" />
                         </a>
@@ -438,6 +459,9 @@ else if (_metrics is not null)
     .dash-todo-text span { font-size: 0.78rem; color: var(--mud-palette-text-secondary); }
     .dash-todo-chevron { color: var(--mud-palette-text-secondary); transition: transform .15s ease; }
     .dash-todo-item:hover .dash-todo-chevron { transform: translateX(3px); }
+    /* Pix com prazo vencido: o resto da lista é "a fazer"; este pode ser dinheiro parado. */
+    .dash-todo-warn { border-color: rgba(var(--mud-palette-warning-rgb), 0.6); background: rgba(var(--mud-palette-warning-rgb), 0.06); }
+    .dash-todo-warn .dash-todo-text > span { color: var(--mud-palette-warning-darken); font-weight: 600; }
 
     .dash-shortcuts { display: flex; flex-direction: column; gap: 0.15rem; }
     .dash-shortcut { justify-content: flex-start; text-transform: none; font-weight: 500; }
@@ -529,8 +553,28 @@ else if (_metrics is not null)
             _loadedAt = cached.LoadedAt;
             BuildChartData();
         }
+        if (PageState.TryGet<PixPendentes>("dashboard-pix", out var pix)) _pix = pix;
 
         await LoadAsync();
+    }
+
+    // A API não tem métrica de Pix pendente: conta pela listagem de cobranças (até 100; acima disso "100+").
+    private sealed record PixPendentes(int Pendentes, int Vencidos, bool TemMais);
+    private PixPendentes? _pix;
+
+    private async Task LoadPixAsync()
+    {
+        try
+        {
+            var page = await PaymentService.ListAsync(new PaymentListFilter { Status = PaymentStatuses.Pending, Limit = 100 });
+            var vencidos = page.Items.Count(p => p.ExpiraEm is not null && RelativeTime.ToLocal(p.ExpiraEm.Value) < DateTime.Now);
+            _pix = new PixPendentes(page.Items.Count, vencidos, page.HasMore);
+            PageState.Set("dashboard-pix", _pix);
+        }
+        catch
+        {
+            // Sem a contagem de Pix o resto do Dashboard continua útil; mantém o último valor conhecido.
+        }
     }
 
     private sealed record DashboardSnapshot(DashboardMetrics Metrics, DateTime LoadedAt);
@@ -558,6 +602,9 @@ else if (_metrics is not null)
         {
             _loading = false;
         }
+
+        // Depois das métricas, para não disputar vaga com elas na fila de requests da API.
+        await LoadPixAsync();
     }
 
     private void BuildChartData()
@@ -593,7 +640,7 @@ else if (_metrics is not null)
 
     private bool HasPendencias => _metrics is not null &&
         (_metrics.DisputasAbertas + _metrics.KycPendentes + _metrics.SaquesPendentes
-         + _metrics.DenunciasPendentes + _metrics.ReembolsosPendentesManual) > 0;
+         + _metrics.DenunciasPendentes + _metrics.ReembolsosPendentesManual + (_pix?.Pendentes ?? 0)) > 0;
 
     private static string Plural(int n, string singular, string plural) =>
         $"{n.ToString("N0", PtBr)} {(n == 1 ? singular : plural)}";

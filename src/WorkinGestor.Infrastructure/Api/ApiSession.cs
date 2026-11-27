@@ -20,5 +20,13 @@ public sealed class ApiSession
     /// <summary>Uma renovação por vez: o refresh token é rotativo, duas renovações simultâneas derrubariam a sessão.</summary>
     internal SemaphoreSlim RefreshLock { get; } = new(1, 1);
 
+    /// <summary>
+    /// Máximo de requests simultâneas à API por circuito. A API de produção responde 500 quando
+    /// recebe rajadas (o pré-carregamento pós-login disparava ~12 de uma vez e 8 falhavam).
+    /// </summary>
+    internal SemaphoreSlim Throttle { get; } = new(MaxConcurrentRequests, MaxConcurrentRequests);
+
+    private const int MaxConcurrentRequests = 3;
+
     internal void RaiseUnauthorized() => Unauthorized?.Invoke();
 }

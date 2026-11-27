@@ -21,4 +21,13 @@ internal sealed class OrderAdminService : IOrderAdminService
 
         return _api.GetPagedAsync<OrderListItem>("admin/orders?" + string.Join("&", query), ct);
     }
+
+    public Task<OrderListItem> GetAsync(string orderId, CancellationToken ct = default)
+        => _api.GetAsync<OrderListItem>($"admin/orders/{Uri.EscapeDataString(orderId)}", ct);
+
+    public Task<OrderListItem> ForceStatusAsync(string orderId, string status, string motivo, CancellationToken ct = default)
+        => _api.PatchAsync<OrderListItem>(
+            $"admin/orders/{Uri.EscapeDataString(orderId)}/status",
+            new { status, motivo },
+            ct);
 }

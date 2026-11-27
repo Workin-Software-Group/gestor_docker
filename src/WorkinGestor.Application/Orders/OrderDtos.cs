@@ -23,14 +23,16 @@ public sealed class OrderListFilter
 
 /// <summary>
 /// Status válidos de OS (CHECK constraint da tabela ordens_servico), ordenados pelo fluxo natural:
-/// AGUARDANDO_PAGAMENTO → AGUARDANDO_AGENDAMENTO → AGENDADO → EM_ANDAMENTO → CONCLUIDO → FINALIZADO
-/// (ou CANCELADO/EM_DISPUTA).
+/// AGUARDANDO_AGENDAMENTO → AGUARDANDO_PAGAMENTO → AGENDADO → EM_ANDAMENTO → CONCLUIDO → FINALIZADO
+/// (ou CANCELADO/EM_DISPUTA). PAGAMENTO_CONFIRMADO só aparece quando o admin força o status.
 /// </summary>
 public static class OrderStatuses
 {
-    public const string AguardandoPagamento = "AGUARDANDO_PAGAMENTO";
-    // Status novo da API em produção: pago, mas ainda sem data combinada com o prestador.
+    // Proposta aceita; o prestador ainda não marcou a data.
     public const string AguardandoAgendamento = "AGUARDANDO_AGENDAMENTO";
+    // Data marcada; aguardando o Pix do cliente.
+    public const string AguardandoPagamento = "AGUARDANDO_PAGAMENTO";
+    public const string PagamentoConfirmado = "PAGAMENTO_CONFIRMADO";
     public const string Agendado = "AGENDADO";
     public const string EmAndamento = "EM_ANDAMENTO";
     public const string Concluido = "CONCLUIDO";

@@ -5,6 +5,7 @@ using WorkinGestor.Application.Common;
 using WorkinGestor.Application.Disputes;
 using WorkinGestor.Application.Kyc;
 using WorkinGestor.Application.Orders;
+using WorkinGestor.Application.Payments;
 using WorkinGestor.Application.Portfolio;
 using WorkinGestor.Application.Reports;
 using WorkinGestor.Application.Requests;
@@ -32,6 +33,7 @@ public sealed class PagePrefetcher
     private readonly IWithdrawalService _withdrawals;
     private readonly IRequestAdminService _requests;
     private readonly IOrderAdminService _orders;
+    private readonly IPaymentAdminService _payments;
     private readonly IReviewAdminService _reviews;
     private readonly IPortfolioAdminService _portfolio;
     private readonly ITransactionAdminService _transactions;
@@ -49,6 +51,7 @@ public sealed class PagePrefetcher
         IWithdrawalService withdrawals,
         IRequestAdminService requests,
         IOrderAdminService orders,
+        IPaymentAdminService payments,
         IReviewAdminService reviews,
         IPortfolioAdminService portfolio,
         ITransactionAdminService transactions,
@@ -64,6 +67,7 @@ public sealed class PagePrefetcher
         _withdrawals = withdrawals;
         _requests = requests;
         _orders = orders;
+        _payments = payments;
         _reviews = reviews;
         _portfolio = portfolio;
         _transactions = transactions;
@@ -73,24 +77,36 @@ public sealed class PagePrefetcher
     }
 
     /// <summary>Roda uma vez por sessão; falhas são ignoradas (a tela busca sozinha ao abrir).</summary>
-    public Task StartAsync()
+    public async Task StartAsync()
     {
-        if (_started) return Task.CompletedTask;
+        if (_started) return;
         _started = true;
+        var generation = _generation;
 
-        return Task.WhenAll(
-            UsersAndWalletsAsync(),
-            ListAsync("kyc", new KycListFilter { Limit = Limit }, _kyc.ListPendingAsync),
-            ListAsync("disputes", new DisputeListFilter { Limit = Limit }, _disputes.ListAsync),
-            ListAsync("reports", new ReportListFilter { Limit = Limit }, _reports.ListAsync),
-            ListAsync("withdrawals", new WithdrawalListFilter { Limit = Limit }, _withdrawals.ListAsync),
-            ListAsync("requests", new RequestListFilter { Limit = Limit }, _requests.ListAsync),
-            ListAsync("orders", new OrderListFilter { Limit = Limit }, _orders.ListAsync),
-            ListAsync("reviews", new ReviewListFilter { Limit = Limit }, _reviews.ListAsync),
-            ListAsync("portfolio", new PortfolioProviderFilter { Limit = Limit }, _portfolio.ListProvidersAsync),
-            ListAsync("transactions", new TransactionListFilter { Limit = Limit }, _transactions.ListAsync),
-            ListAsync("auditlog", new AuditLogFilter { Limit = Limit }, _auditLog.ListAsync),
-            CategoriesAsync());
+        // Um por vez, em ordem de uso: em paralelo, a rajada fazia a API responder 500 e ainda
+        // ocupava todas as vagas do limitador (ApiSession.Throttle), deixando a tela que o admin
+        // acabou de abrir esperando na fila.
+        var steps = new Func<Task>[]
+        {
+            UsersAndWalletsAsync,
+            () => ListAsync("kyc", new KycListFilter { Limit = Limit }, _kyc.ListPendingAsync),
+            () => ListAsync("withdrawals", new WithdrawalListFilter { Limit = Limit }, _withdrawals.ListAsync),
+            () => ListAsync("reports", new ReportListFilter { Limit = Limit }, _reports.ListAsync),
+            () => ListAsync("disputes", new DisputeListFilter { Limit = Limit }, _disputes.ListAsync),
+            () => ListAsync("orders", new OrderListFilter { Limit = Limit }, _orders.ListAsync),
+            () => ListAsync("payments", new PaymentListFilter { Limit = Limit }, _payments.ListAsync),
+            () => ListAsync("requests", new RequestListFilter { Limit = Limit }, _requests.ListAsync),
+            () => ListAsync("transactions", new TransactionListFilter { Limit = Limit }, _transactions.ListAsync),
+            () => ListAsync("reviews", new ReviewListFilter { Limit = Limit }, _reviews.ListAsync),
+            () => ListAsync("portfolio", new PortfolioProviderFilter { Limit = Limit }, _portfolio.ListProvidersAsync),
+            () => ListAsync("auditlog", new AuditLogFilter { Limit = Limit }, _auditLog.ListAsync),
+            CategoriesAsync,
+        };
+        foreach (var step in steps)
+        {
+            if (generation != _generation) return;   // logout no meio: para de buscar
+            await step();
+        }
     }
 
     private async Task ListAsync<TItem, TFilter>(

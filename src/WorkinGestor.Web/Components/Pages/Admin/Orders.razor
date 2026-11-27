@@ -240,6 +240,12 @@
                         <dt>ID interno</dt>
                         <dd><CopyableText Value="@_selected.Id" MaxLength="0" Label="ID da OS" /></dd>
                     </dl>
+
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Class="mt-4"
+                               StartIcon="@Icons.Material.Filled.Pix"
+                               Href="@($"/admin/pagamentos?os={Uri.EscapeDataString(_selected.Id)}")">
+                        Ver pagamentos Pix desta OS
+                    </MudButton>
                 </div>
             }
         </MudDrawer>
@@ -397,12 +403,13 @@
 
     public sealed record StatusDef(string Key, string Label, string Description, Color Color, string Icon);
 
-    // Etapas do fluxo "feliz", na ordem em que uma OS passa por elas.
+    // Etapas do fluxo "feliz", na ordem em que uma OS passa por elas (api_backend: proposta aceita
+    // → AGUARDANDO_AGENDAMENTO; prestador marca a data → AGUARDANDO_PAGAMENTO; Pix aprovado → AGENDADO).
     public static readonly StatusDef[] Flow =
     {
-        new(OrderStatuses.AguardandoPagamento, "Aguardando pgto.", "Cliente ainda não pagou a OS.", Color.Warning, Icons.Material.Filled.HourglassTop),
-        new(OrderStatuses.AguardandoAgendamento, "Aguardando agenda", "Pagamento confirmado; falta combinar a data com o prestador.", Color.Warning, Icons.Material.Filled.EventNote),
-        new(OrderStatuses.Agendado, "Agendada", "Pagamento confirmado; serviço agendado com o prestador.", Color.Info, Icons.Material.Filled.Event),
+        new(OrderStatuses.AguardandoAgendamento, "Aguardando agenda", "Proposta aceita; falta o prestador marcar a data.", Color.Warning, Icons.Material.Filled.EventNote),
+        new(OrderStatuses.AguardandoPagamento, "Aguardando pgto.", "Data marcada; falta o cliente pagar o Pix.", Color.Warning, Icons.Material.Filled.HourglassTop),
+        new(OrderStatuses.Agendado, "Agendada", "Pix aprovado; serviço confirmado na data marcada.", Color.Info, Icons.Material.Filled.Event),
         new(OrderStatuses.EmAndamento, "Em andamento", "O prestador está executando o serviço.", Color.Primary, Icons.Material.Filled.Construction),
         new(OrderStatuses.Concluido, "Aguardando aprovação", "Prestador marcou como concluída; falta o cliente aprovar.", Color.Tertiary, Icons.Material.Filled.RateReview),
         new(OrderStatuses.Finalizado, "Finalizada", "Cliente aprovou; valor liberado ao prestador.", Color.Success, Icons.Material.Filled.CheckCircle),
@@ -415,8 +422,15 @@
         new(OrderStatuses.Cancelado, "Cancelada", "OS cancelada antes de ser finalizada.", Color.Default, Icons.Material.Filled.Cancel),
     };
 
+    // Status válidos que não viram etapa nem filtro: PAGAMENTO_CONFIRMADO só aparece quando o admin
+    // força o status (o fluxo normal vai direto de AGUARDANDO_PAGAMENTO para AGENDADO).
+    private static readonly StatusDef[] Others =
+    {
+        new(OrderStatuses.PagamentoConfirmado, "Pagamento confirmado", "Pix confirmado manualmente pela administração.", Color.Info, Icons.Material.Filled.Paid),
+    };
+
     public static StatusDef StatusInfo(string status) =>
-        Flow.Concat(Exceptions).FirstOrDefault(s => s.Key == status)
+        Flow.Concat(Exceptions).Concat(Others).FirstOrDefault(s => s.Key == status)
         ?? new(status, Humanize(status), $"Status \"{status}\" ainda não mapeado no Gestor.", Color.Default, Icons.Material.Filled.HelpOutline);
 
     // Status novo da API que o Gestor ainda não conhece: "AGUARDANDO_X" vira "Aguardando x" em vez do código cru.

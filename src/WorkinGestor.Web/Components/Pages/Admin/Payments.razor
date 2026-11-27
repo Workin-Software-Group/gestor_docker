@@ -1,0 +1,754 @@
+@page "/admin/pagamentos"
+@inject PageStateCache PageState
+@inject IPaymentAdminService PaymentService
+@inject IOrderAdminService OrderService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject NavigationManager Navigation
+
+<PageTitle>Pagamentos Pix · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <AdminBreadcrumb Current="Pagamentos Pix" />
+        <PageHeader Title="Pagamentos Pix"
+                    Subtitle="Cobranças Pix das ordens de serviço no Mercado Pago. A confirmação é automática; aqui você acompanha e destrava o que ficou parado." />
+
+        <div class="list-panel">
+            <div class="list-toolbar">
+                <MudToggleGroup T="string" Value="@(_filter.Status ?? "todos")" ValueChanged="@OnStatusChangedAsync"
+                                Size="Size.Small" Color="Color.Primary" Outlined="true" CheckMark="false" Class="list-toggle">
+                    <MudToggleItem Value="@("todos")" Text="Todos" />
+                    @foreach (var s in Statuses)
+                    {
+                        <MudToggleItem Value="@s.Key" Text="@s.Plural" />
+                    }
+                </MudToggleGroup>
+
+                @if (_filter.OrderId is not null)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
+                             OnClose="@ClearOrderFilterAsync" Icon="@Icons.Material.Filled.Assignment" Class="my-0">
+                        OS @(OrderCode(_filter.OrderId))
+                    </MudChip>
+                }
+
+                <MudSpacer />
+                @if (StuckOnPage.Count > 0)
+                {
+                    <MudTooltip Text="Pix pendentes cujo prazo já venceu: o webhook pode ter se perdido. Reconsulte no Mercado Pago.">
+                        <span class="pg-stuck">
+                            <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Small" />
+                            <strong>@StuckOnPage.Count</strong> pendente(s) com prazo vencido
+                        </span>
+                    </MudTooltip>
+                }
+                <MudTooltip Text="Recarregar">
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
+                                   Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                                   OnClick="@(() => LoadAsync(reset: false))" aria-label="Recarregar" />
+                </MudTooltip>
+            </div>
+
+            @if (_error is not null)
+            {
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar pagamentos: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               OnClick="@(() => LoadAsync(reset: false))">
+                        Tentar novamente
+                    </MudButton>
+                </div>
+            }
+            else if (_loading && !_loadedOnce)
+            {
+                <div class="list-skeleton">
+                    @for (var i = 0; i < 6; i++)
+                    {
+                        <div class="list-skeleton-row">
+                            <MudSkeleton Width="120px" Height="28px" />
+                            <MudSkeleton Width="90px" />
+                            <MudSkeleton Width="100px" Height="26px" />
+                            <MudSkeleton Width="80px" />
+                            <MudSkeleton Width="90px" />
+                            <MudSkeleton Width="120px" Height="32px" Style="margin-left:auto;" />
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Breakpoint="Breakpoint.Sm"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary" Context="row"
+                          OnRowClick="@((TableRowClickEventArgs<PaymentItem> e) => OpenDetailsAsync(e.Item!))"
+                          Class="list-table" RowClassFunc="@((p, _) => "list-row pg-row" + (p.Id == _flashId ? " pg-row-flash" : ""))">
+                    <HeaderContent>
+                        <MudTh>Ordem de serviço</MudTh>
+                        <MudTh Style="text-align:right;">Valor</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh>Gerado</MudTh>
+                        <MudTh>Prazo / pago em</MudTh>
+                        <MudTh Style="text-align:right;"><span class="sr-only">Ações</span></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="OS">
+                            <div class="pg-os">
+                                <span class="pg-os-code">@OrderCode(row.OrderId)</span>
+                                @if (row.Tentativa is > 1)
+                                {
+                                    <span class="pg-muted">@(row.Tentativa)ª tentativa</span>
+                                }
+                            </div>
+                        </MudTd>
+                        <MudTd DataLabel="Valor" Style="text-align:right;">
+                            <span class="pg-value">@Money(row.Amount)</span>
+                            @if (row.TaxaCliente is > 0)
+                            {
+                                <div class="pg-muted">serviço @Money(row.ValorServico) + taxa @Money(row.TaxaCliente)</div>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Status">
+                            @{ var info = StatusInfo(row.Status); }
+                            <MudChip T="string" Size="Size.Small" Color="@info.Color" Icon="@info.Icon" Class="my-0">@info.Label</MudChip>
+                            @if (row.Status != PaymentStatuses.Pending && !string.IsNullOrWhiteSpace(row.MpStatusDetail))
+                            {
+                                <div class="pg-muted pg-detail" title="@row.MpStatusDetail">@DetailLabel(row.MpStatusDetail)</div>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Gerado"><RelativeTime Value="@row.CriadoEm" /></MudTd>
+                        <MudTd DataLabel="Prazo / pago em">
+                            @if (row.Status == PaymentStatuses.Approved)
+                            {
+                                <RelativeTime Value="@row.AprovadoEm" />
+                            }
+                            else if (row.Status == PaymentStatuses.Pending && row.ExpiraEm is not null)
+                            {
+                                @if (IsStuck(row))
+                                {
+                                    <span class="pg-late">
+                                        <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Style="font-size: 15px; vertical-align: -3px;" />
+                                        Venceu <RelativeTime Value="@row.ExpiraEm" />
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span>Vence @(RelativeTime.ToLocal(row.ExpiraEm.Value).ToString("dd/MM 'às' HH:mm"))</span>
+                                }
+                            }
+                            else
+                            {
+                                <span class="pg-muted">—</span>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Ações" Style="text-align:right; white-space:nowrap;">
+                            @if (CanSync(row))
+                            {
+                                @if (_syncingId == row.Id)
+                                {
+                                    <MudProgressCircular Indeterminate="true" Size="Size.Small" Color="Color.Primary" />
+                                }
+                                else
+                                {
+                                    @* span segura o clique: sem ele, "Reconsultar" também abriria o painel da linha *@
+                                    <span @onclick:stopPropagation="true">
+                                        <MudTooltip Text="Pergunta de novo ao Mercado Pago se o Pix foi pago">
+                                            <MudButton Size="Size.Small" Variant="@(IsStuck(row) ? Variant.Filled : Variant.Outlined)" Color="Color.Primary"
+                                                       StartIcon="@Icons.Material.Filled.Sync" Disabled="@(_syncingId is not null)"
+                                                       OnClick="@(() => SyncAsync(row))">
+                                                Reconsultar
+                                            </MudButton>
+                                        </MudTooltip>
+                                    </span>
+                                }
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        @if (_filter.Status == PaymentStatuses.Pending)
+                        {
+                            <EmptyState Icon="@Icons.Material.Filled.TaskAlt" Text="Nenhum Pix pendente — todos os pagamentos foram resolvidos." />
+                        }
+                        else
+                        {
+                            <EmptyState Icon="@Icons.Material.Filled.Pix" Text="Nenhum pagamento encontrado com esse filtro." />
+                        }
+                    </NoRecordsContent>
+                </MudTable>
+
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit" PageSizeChanged="@OnPageSizeChangedAsync"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="pagamentos"
+                               OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
+            }
+        </div>
+
+        @* ---------- painel lateral de detalhe ---------- *@
+        <MudDrawer @bind-Open="_detailsOpen" Anchor="Anchor.End" Variant="DrawerVariant.Temporary"
+                   Width="460px" Elevation="8" Overlay="true" Class="pg-drawer">
+            @if (_selected is not null)
+            {
+                var st = StatusInfo(_selected.Status);
+                var order = _selected.OrderId is null ? null : _orders.GetValueOrDefault(_selected.OrderId);
+                <div class="pg-drawer-head">
+                    <div>
+                        <span class="pg-eyebrow">
+                            Pagamento Pix@(_selected.Tentativa is > 1 ? $" · {_selected.Tentativa}ª tentativa" : "")
+                        </span>
+                        <div class="pg-drawer-value">@Money(_selected.Amount)</div>
+                    </div>
+                    <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
+                                   OnClick="@(() => _detailsOpen = false)" aria-label="Fechar detalhes" />
+                </div>
+
+                <div class="pg-drawer-body">
+                    <div class="pg-status">
+                        <MudChip T="string" Size="Size.Small" Color="@st.Color" Icon="@st.Icon" Class="my-0">@st.Label</MudChip>
+                        <span>@st.Description</span>
+                        @if (IsStuck(_selected))
+                        {
+                            <div class="pg-callout pg-callout-warn">
+                                <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Small" />
+                                <span>O prazo deste Pix já venceu e ele continua pendente. Se o cliente diz que pagou, reconsulte no Mercado Pago.</span>
+                            </div>
+                        }
+                    </div>
+
+                    <section>
+                        <span class="pg-section-title">Composição do valor</span>
+                        <div class="pg-rows">
+                            <div><span>Serviço</span><strong>@Money(_selected.ValorServico)</strong></div>
+                            <div><span>Taxa do cliente</span><strong>@Money(_selected.TaxaCliente)</strong></div>
+                            <div class="pg-rows-total"><span>Total do Pix</span><strong>@Money(_selected.Amount)</strong></div>
+                            @if (_selected.TarifaGateway is not null)
+                            {
+                                <div class="pg-muted"><span>Tarifa do Mercado Pago</span><strong>− @Money(_selected.TarifaGateway)</strong></div>
+                            }
+                            @if (_selected.ValorReembolsado is > 0)
+                            {
+                                <div class="pg-refund"><span>Reembolsado ao cliente</span><strong>@Money(_selected.ValorReembolsado)</strong></div>
+                            }
+                        </div>
+                    </section>
+
+                    <section>
+                        <span class="pg-section-title">Ordem de serviço</span>
+                        @if (order is null)
+                        {
+                            <span class="pg-muted">@(_selected.OrderId is null ? "Sem OS vinculada." : "Carregando…")</span>
+                        }
+                        else
+                        {
+                            <div class="pg-order">
+                                <span class="pg-os-code">@(order.CodigoOs ?? order.Id)</span>
+                                <OrderStatusChip Status="@order.Status" />
+                                @if (!string.IsNullOrEmpty(order.CodigoOs))
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                               EndIcon="@Icons.Material.Filled.ArrowForward"
+                                               Href="@($"/admin/orders?codigo={Uri.EscapeDataString(order.CodigoOs)}")">
+                                        Ver OS
+                                    </MudButton>
+                                }
+                            </div>
+                            @if (_filter.OrderId != order.Id)
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Class="mt-1 px-0"
+                                           StartIcon="@Icons.Material.Filled.FilterList" OnClick="@(() => FilterByOrderAsync(order.Id))">
+                                    Ver todas as tentativas desta OS
+                                </MudButton>
+                            }
+                        }
+                    </section>
+
+                    <section class="pg-actions">
+                        <span class="pg-section-title">Ações</span>
+                        @if (CanSync(_selected))
+                        {
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                                       StartIcon="@(_syncingId == _selected.Id ? null : Icons.Material.Filled.Sync)"
+                                       Disabled="@(_syncingId is not null || _confirming)" OnClick="@(() => SyncAsync(_selected))">
+                                @if (_syncingId == _selected.Id)
+                                {
+                                    <MudProgressCircular Indeterminate="true" Size="Size.Small" Class="mr-2" />
+                                    <text>Consultando o Mercado Pago…</text>
+                                }
+                                else
+                                {
+                                    <text>Reconsultar no Mercado Pago</text>
+                                }
+                            </MudButton>
+                        }
+                        @if (order?.Status == OrderStatuses.AguardandoPagamento)
+                        {
+                            <MudButton Variant="Variant.Outlined" Color="Color.Warning" FullWidth="true"
+                                       StartIcon="@Icons.Material.Filled.PriceCheck"
+                                       Disabled="@(_syncingId is not null || _confirming)" OnClick="@(() => ConfirmManuallyAsync(order))">
+                                Confirmar pagamento manualmente
+                            </MudButton>
+                            <span class="pg-hint">
+                                Use só se o Pix caiu na conta e a reconsulta não resolveu. A OS passa para
+                                <strong>Agendada</strong> sem conferir o Mercado Pago, e a ação fica na auditoria.
+                            </span>
+                        }
+                        @if (!CanSync(_selected) && order?.Status != OrderStatuses.AguardandoPagamento)
+                        {
+                            <span class="pg-muted">Nenhuma ação necessária para este pagamento.</span>
+                        }
+                    </section>
+
+                    <dl class="pg-fields">
+                        <dt>Método</dt>
+                        <dd>@(string.IsNullOrWhiteSpace(_selected.Metodo) ? "Pix" : _selected.Metodo)</dd>
+
+                        <dt>Status no MP</dt>
+                        <dd>@(_selected.MpStatus ?? "—")@(string.IsNullOrWhiteSpace(_selected.MpStatusDetail) ? "" : $" · {_selected.MpStatusDetail}")</dd>
+
+                        <dt>Gerado em</dt>
+                        <dd>@DateText(_selected.CriadoEm)</dd>
+
+                        @if (_selected.Status == PaymentStatuses.Pending)
+                        {
+                            <dt>Vence em</dt>
+                            <dd>@DateText(_selected.ExpiraEm)</dd>
+                        }
+                        @if (_selected.AprovadoEm is not null)
+                        {
+                            <dt>Pago em</dt>
+                            <dd>@DateText(_selected.AprovadoEm)</dd>
+                        }
+
+                        <dt>Atualizado</dt>
+                        <dd><RelativeTime Value="@_selected.AtualizadoEm" /></dd>
+
+                        <dt>ID pagamento MP</dt>
+                        <dd><CopyableText Value="@_selected.MpPaymentId" MaxLength="0" Label="ID do pagamento no Mercado Pago" /></dd>
+
+                        <dt>ID pedido MP</dt>
+                        <dd><CopyableText Value="@_selected.MpOrderId" MaxLength="0" Label="ID do pedido no Mercado Pago" /></dd>
+
+                        <dt>ID interno</dt>
+                        <dd><CopyableText Value="@_selected.Id" MaxLength="0" Label="ID do pagamento" /></dd>
+                    </dl>
+
+                    @if (_selected.RawWebhookPayload is { ValueKind: not System.Text.Json.JsonValueKind.Null and not System.Text.Json.JsonValueKind.Undefined } raw)
+                    {
+                        <details class="pg-raw">
+                            <summary>Último aviso do Mercado Pago (dados brutos)</summary>
+                            <pre>@PrettyJson(raw)</pre>
+                        </details>
+                    }
+                </div>
+            }
+        </MudDrawer>
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+<style>
+    .pg-row { cursor: pointer; }
+    .pg-os { display: flex; flex-direction: column; gap: 0.1rem; }
+    .pg-os-code { font-family: 'Consolas', 'Monaco', monospace; font-size: 0.85rem; font-weight: 600; }
+    .pg-value { font-size: 0.95rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .pg-muted { font-size: 0.75rem; color: var(--mud-palette-text-secondary); }
+    .pg-detail { margin-top: 0.25rem; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pg-late { color: var(--mud-palette-warning-darken); font-weight: 600; white-space: nowrap; }
+
+    .pg-stuck {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.82rem;
+        color: var(--mud-palette-text-secondary);
+    }
+    .pg-stuck .mud-icon-root { color: var(--mud-palette-warning-darken); }
+    .pg-stuck strong { color: var(--mud-palette-text-primary); }
+
+    @@keyframes pg-flash {
+        from { background-color: rgba(var(--mud-palette-primary-rgb), 0.16); }
+        to   { background-color: transparent; }
+    }
+    .pg-row-flash > td { animation: pg-flash 1.6s ease-out; }
+    @@media (prefers-reduced-motion: reduce) { .pg-row-flash > td { animation: none; } }
+
+    /* ---------- painel de detalhe ---------- */
+    .pg-drawer { max-width: 100vw; }
+    .pg-drawer-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 1.25rem 1.5rem 1rem;
+        border-bottom: 1px solid var(--mud-palette-lines-default);
+    }
+    .pg-eyebrow {
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--mud-palette-primary);
+    }
+    .pg-drawer-value { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .pg-drawer-body { padding: 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 1.4rem; }
+    .pg-status { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4rem; }
+    .pg-status > span { font-size: 0.85rem; color: var(--mud-palette-text-secondary); }
+
+    .pg-callout {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.45rem;
+        margin-top: 0.35rem;
+        padding: 0.6rem 0.75rem;
+        border-radius: 8px;
+        font-size: 0.82rem;
+    }
+    .pg-callout-warn { background: rgba(var(--mud-palette-warning-rgb), 0.12); }
+    .pg-callout-warn .mud-icon-root { color: var(--mud-palette-warning-darken); margin-top: 1px; }
+
+    .pg-section-title {
+        display: block;
+        margin-bottom: 0.55rem;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+    }
+    .pg-rows { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.88rem; }
+    .pg-rows > div { display: flex; align-items: center; gap: 0.5rem; }
+    .pg-rows strong { margin-left: auto; font-variant-numeric: tabular-nums; }
+    .pg-rows-total { padding-top: 0.4rem; margin-top: 0.15rem; border-top: 1px dashed var(--mud-palette-lines-default); }
+    .pg-rows > .pg-muted { font-size: 0.8rem; }
+    .pg-refund { color: var(--mud-palette-info); }
+
+    .pg-order { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+    .pg-actions { display: flex; flex-direction: column; gap: 0.6rem; }
+    .pg-actions .pg-section-title { margin-bottom: 0; }
+    .pg-hint { font-size: 0.78rem; color: var(--mud-palette-text-secondary); line-height: 1.45; }
+
+    .pg-fields {
+        display: grid;
+        grid-template-columns: 120px 1fr;
+        gap: 0.7rem 1rem;
+        margin: 0;
+        padding-top: 1.25rem;
+        border-top: 1px solid var(--mud-palette-lines-default);
+    }
+    .pg-fields dt {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+        padding-top: 2px;
+    }
+    .pg-fields dd { margin: 0; font-size: 0.88rem; min-width: 0; word-break: break-all; }
+
+    .pg-raw summary { cursor: pointer; font-size: 0.82rem; font-weight: 600; color: var(--mud-palette-primary); }
+    .pg-raw pre {
+        margin: 0.6rem 0 0;
+        padding: 0.75rem;
+        max-height: 280px;
+        overflow: auto;
+        border-radius: 8px;
+        background: var(--mud-palette-background-gray);
+        font-size: 0.75rem;
+        white-space: pre-wrap;
+        word-break: break-all;
+    }
+</style>
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    [SupplyParameterFromQuery(Name = "os")] private string? OsQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "status")] private string? StatusQuery { get; set; }
+
+    private sealed record StatusDef(string Key, string Label, string Plural, string Description, Color Color, string Icon);
+
+    private static readonly StatusDef[] Statuses =
+    {
+        new(PaymentStatuses.Pending, "Pendente", "Pendentes", "Pix gerado; aguardando o cliente pagar.", Color.Warning, Icons.Material.Filled.HourglassTop),
+        new(PaymentStatuses.Approved, "Aprovado", "Aprovados", "Pix pago e confirmado pelo Mercado Pago.", Color.Success, Icons.Material.Filled.CheckCircle),
+        new(PaymentStatuses.Rejected, "Recusado", "Recusados", "O Mercado Pago recusou o pagamento.", Color.Error, Icons.Material.Filled.ErrorOutline),
+        new(PaymentStatuses.Cancelled, "Cancelado", "Cancelados", "Cobrança cancelada ou vencida sem pagamento.", Color.Default, Icons.Material.Filled.Cancel),
+        new(PaymentStatuses.Refunded, "Reembolsado", "Reembolsados", "Valor devolvido ao cliente.", Color.Info, Icons.Material.Filled.Undo),
+        new(PaymentStatuses.ChargedBack, "Estornado", "Estornados", "O cliente contestou o Pix no banco (chargeback).", Color.Error, Icons.Material.Filled.Gavel),
+    };
+
+    private static StatusDef StatusInfo(string status) =>
+        Statuses.FirstOrDefault(s => s.Key == status)
+        ?? new(status, status, status, "Status não reconhecido.", Color.Default, Icons.Material.Filled.HelpOutline);
+
+    // Motivos comuns do Mercado Pago em português; o resto aparece como veio.
+    private static string DetailLabel(string detail) => detail switch
+    {
+        "accredited" => "Creditado",
+        "expired" => "Vencido sem pagamento",
+        "canceled" or "cancelled" => "Cobrança cancelada",
+        "by_payer" => "Cancelado pelo cliente",
+        "by_collector" => "Cancelado pela plataforma",
+        "cc_rejected_other_reason" or "rejected_other_reason" => "Recusado pelo banco",
+        _ => detail.Replace('_', ' '),
+    };
+
+    private PaymentListFilter _filter = new() { Limit = 10 };
+    private List<PaymentItem> _items = new();
+    private bool _loading, _hasMore, _loadedOnce;
+    private string? _error;
+    private int _loadVersion;
+    private Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    // OS de cada pagamento (a listagem só traz o order_id): buscadas à parte e guardadas entre visitas.
+    private Dictionary<string, OrderListItem?> _orders = new();
+
+    private PaymentItem? _selected;
+    private bool _detailsOpen;
+    private string? _syncingId;
+    private bool _confirming;
+    private string? _flashId;
+
+    private static bool IsStuck(PaymentItem p) =>
+        p.Status == PaymentStatuses.Pending && p.ExpiraEm is not null && RelativeTime.ToLocal(p.ExpiraEm.Value) < DateTime.Now;
+
+    // A API recusa a reconsulta sem ID do Mercado Pago; aprovado/reembolsado não tem o que destravar.
+    private static bool CanSync(PaymentItem p) =>
+        !string.IsNullOrEmpty(p.MpOrderId) && p.Status is PaymentStatuses.Pending or PaymentStatuses.Rejected;
+
+    private List<PaymentItem> StuckOnPage => _items.Where(IsStuck).ToList();
+
+    private static string Money(decimal? v) => v?.ToString("C", PtBr) ?? "—";
+
+    private static string DateText(DateTime? v) =>
+        v is null ? "—" : RelativeTime.ToLocal(v.Value).ToString("dd/MM/yyyy 'às' HH:mm");
+
+    private string OrderCode(string? orderId)
+    {
+        if (orderId is null) return "—";
+        if (_orders.TryGetValue(orderId, out var o) && o?.CodigoOs is not null) return o.CodigoOs;
+        return orderId.Length > 8 ? orderId[..8] + "…" : orderId;
+    }
+
+    private static string PrettyJson(System.Text.Json.JsonElement el) =>
+        System.Text.Json.JsonSerializer.Serialize(el, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+
+    protected override Task OnInitializedAsync()
+    {
+        // Link vindo de outra tela (?os=<id> da OS, ?status=pending do Dashboard) sempre vence o estado guardado.
+        var statusQuery = Statuses.Any(s => s.Key == StatusQuery) ? StatusQuery : null;
+        if (!string.IsNullOrWhiteSpace(OsQuery) || statusQuery is not null)
+        {
+            RestoreState();
+            _filter.OrderId = string.IsNullOrWhiteSpace(OsQuery) ? null : OsQuery;
+            _filter.Status = statusQuery;
+            return LoadAsync(reset: true);
+        }
+        return LoadAsync(reset: !RestoreState());
+    }
+
+    private async Task LoadAsync(bool reset)
+    {
+        var version = ++_loadVersion;
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await PaymentService.ListAsync(_filter);
+            if (version != _loadVersion) return;
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+            _loadedOnce = true;
+            SaveState();
+        }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
+
+        if (version == _loadVersion) await LoadOrdersAsync(_items.Select(p => p.OrderId));
+    }
+
+    // Busca em paralelo só as OS que ainda não conhecemos. Falha aqui não derruba a lista:
+    // a linha continua mostrando o início do ID.
+    private async Task LoadOrdersAsync(IEnumerable<string?> orderIds, bool refresh = false)
+    {
+        var missing = orderIds.OfType<string>().Distinct()
+            .Where(id => refresh || !_orders.ContainsKey(id)).ToList();
+        if (missing.Count == 0) return;
+
+        var results = await Task.WhenAll(missing.Select(async id =>
+        {
+            try { return (id, (OrderListItem?)await OrderService.GetAsync(id)); }
+            catch { return (id, (OrderListItem?)null); }
+        }));
+        foreach (var (id, order) in results) _orders[id] = order;
+        SaveState();
+        StateHasChanged();
+    }
+
+    private Task OnStatusChangedAsync(string key)
+    {
+        _filter.Status = key == "todos" ? null : key;
+        // Veio por link com ?status=: tira da URL, senão um F5 voltaria ao filtro antigo.
+        if (StatusQuery is not null)
+        {
+            StatusQuery = null;
+            var os = _filter.OrderId is null ? "" : $"?os={Uri.EscapeDataString(_filter.OrderId)}";
+            Navigation.NavigateTo("/admin/pagamentos" + os, replace: true);
+        }
+        return LoadAsync(reset: true);
+    }
+
+    private Task OnPageSizeChangedAsync(int value)
+    {
+        _filter.Limit = value;
+        return LoadAsync(reset: true);
+    }
+
+    private Task FilterByOrderAsync(string orderId)
+    {
+        _filter.OrderId = orderId;
+        _filter.Status = null;
+        _detailsOpen = false;
+        return LoadAsync(reset: true);
+    }
+
+    private Task ClearOrderFilterAsync()
+    {
+        _filter.OrderId = null;
+        // Tira o ?os= da URL, senão um F5 reaplicaria o filtro.
+        Navigation.NavigateTo("/admin/pagamentos", replace: true);
+        return LoadAsync(reset: true);
+    }
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task OpenDetailsAsync(PaymentItem item)
+    {
+        _selected = item;
+        _detailsOpen = true;
+        StateHasChanged();
+
+        // O detalhe traz o aviso cru do Mercado Pago, e a OS pode ter mudado desde a listagem.
+        var detailTask = PaymentService.GetAsync(item.Id);
+        var orderTask = item.OrderId is null ? Task.CompletedTask : LoadOrdersAsync(new[] { item.OrderId }, refresh: true);
+        try
+        {
+            var detail = await detailTask;
+            if (_selected?.Id == item.Id) _selected = detail;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Não foi possível carregar o detalhe completo: {ex.Message}", Severity.Warning);
+        }
+        await orderTask;
+    }
+
+    private async Task SyncAsync(PaymentItem item)
+    {
+        _syncingId = item.Id;
+        try
+        {
+            var result = await PaymentService.SyncAsync(item.Id);
+            var (message, severity) = result switch
+            {
+                { PagamentoConfirmadoNaOs: true } => ("Pix confirmado no Mercado Pago — a OS foi liberada e o prestador avisado.", Severity.Success),
+                { StatusAlterado: true } => ($"Status atualizado: {StatusInfo(result.StatusAnterior ?? "").Label} → {StatusInfo(result.Status).Label}.", Severity.Info),
+                _ => ($"O Mercado Pago ainda informa: {StatusInfo(result.Status).Label.ToLowerInvariant()}. Nada mudou.", Severity.Normal),
+            };
+            Snackbar.Add(message, severity);
+
+            // Recarrega a linha e a OS para refletir o que a API gravou.
+            var fresh = await PaymentService.GetAsync(item.Id);
+            var index = _items.FindIndex(p => p.Id == item.Id);
+            if (index >= 0) _items[index] = fresh;
+            if (_selected?.Id == item.Id) _selected = fresh;
+            _flashId = fresh.Id;
+            await LoadOrdersAsync(new[] { item.OrderId }, refresh: true);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro ao reconsultar: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha ao reconsultar: {ex.Message}", Severity.Error); }
+        finally { _syncingId = null; }
+    }
+
+    private async Task ConfirmManuallyAsync(OrderListItem order)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] =
+                $"Confirmar o pagamento da {order.CodigoOs} sem a confirmação do Mercado Pago? A OS passa para Agendada " +
+                "e o prestador é avisado de que o serviço está pago. Faça isso só depois de ver o Pix na conta da Workin.",
+            ["ButtonText"] = "Confirmar pagamento",
+            ["Color"] = Color.Warning,
+            ["Icon"] = Icons.Material.Filled.PriceCheck,
+            ["ReasonLabel"] = "Motivo (ex.: Pix conferido no extrato, ID E2E…)",
+            ["ReasonRequired"] = true,
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar pagamento manualmente", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not string motivo) return;
+
+        _confirming = true;
+        try
+        {
+            var updated = await OrderService.ForceStatusAsync(order.Id, OrderStatuses.Agendado, motivo);
+            _orders[order.Id] = updated;
+            SaveState();
+            Snackbar.Add($"Pagamento da {order.CodigoOs} confirmado manualmente. Registrado na auditoria.", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add($"Erro: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+        finally { _confirming = false; }
+    }
+
+    // Ao voltar para a tela, mostra na hora o último estado e atualiza em segundo plano. A lista usa
+    // o mesmo formato do PagePrefetcher ("payments"); as OS resolvidas ficam numa chave à parte.
+    private bool RestoreState()
+    {
+        if (PageState.TryGet<Dictionary<string, OrderListItem?>>("payments-orders", out var orders)) _orders = orders;
+        if (PageState.TryGet<ListSnapshot<PaymentItem, PaymentListFilter>>("payments", out var s))
+        {
+            _filter = s.Filter;
+            _items = s.Items;
+            _hasMore = s.HasMore;
+            _nextCursor = s.NextCursor;
+            _pageIndex = s.PageIndex;
+            _history = s.History;
+            _loadedOnce = true;
+            return true;
+        }
+        return false;
+    }
+
+    private void SaveState()
+    {
+        PageState.Set("payments", new ListSnapshot<PaymentItem, PaymentListFilter>(_filter, _items, _hasMore, _nextCursor, _pageIndex, _history));
+        PageState.Set("payments-orders", _orders);
+    }
+}
