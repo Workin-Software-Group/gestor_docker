@@ -35,6 +35,10 @@ public sealed class DashboardMetrics
     [JsonPropertyName("reembolsos_pendentes_manual")]
     public int ReembolsosPendentesManual { get; set; }
 
+    /// <summary>Fotos de perfil/capa trocadas e ainda não revisadas. 0 enquanto a API não tiver a moderação de fotos.</summary>
+    [JsonPropertyName("fotos_pendentes")]
+    public int FotosPendentes { get; set; }
+
     /// <summary>Não vem mais na API atual; o gráfico do dashboard some quando a lista está vazia.</summary>
     [JsonPropertyName("os_por_semana")]
     public List<WeeklyCount> OsPorSemana { get; set; } = new();

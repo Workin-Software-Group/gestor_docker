@@ -1,5 +1,6 @@
 @page "/admin/kyc/{KycId}"
 @inject IKycService KycService
+@inject IUserAdminService UserService
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject NavigationManager Nav
@@ -87,6 +88,25 @@
                     {
                         <h2 class="wg-card-title">Conferência</h2>
                         <span class="wg-card-caption">Checklist de apoio — marque o que você verificou. Não é salvo.</span>
+
+                        @* O CPF não pode ser trocado depois: se o do documento for outro, o cliente precisa
+                           excluir a conta e se cadastrar de novo (card #132). Por isso ele fica à vista aqui. *@
+                        <div class="kd-cpf">
+                            <span class="kd-label">CPF cadastrado na conta</span>
+                            @if (!_cpfLoaded)
+                            {
+                                <MudSkeleton Width="140px" Height="24px" />
+                            }
+                            else if (string.IsNullOrWhiteSpace(_cpf))
+                            {
+                                <span class="kd-muted">Não informado no cadastro.</span>
+                            }
+                            else
+                            {
+                                <span class="kd-cpf-value"><CopyableText Value="@FormatCpf(_cpf)" MaxLength="0" Label="CPF" /></span>
+                            }
+                            <span class="kd-muted">Se o número no documento for diferente, recuse com o motivo “CPF diferente do documento”.</span>
+                        </div>
 
                         <div class="kd-checklist">
                             @foreach (var item in Checklist)
@@ -211,6 +231,16 @@
         color: var(--mud-palette-text-secondary);
     }
     .kd-muted { color: var(--mud-palette-text-secondary); font-size: 0.8rem; }
+    .kd-cpf {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        margin: 0.9rem 0 0.4rem;
+        padding: 0.75rem 0.85rem;
+        border-radius: 10px;
+        border: 1px solid var(--mud-palette-lines-default);
+    }
+    .kd-cpf-value { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
 
     .kd-media-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.1rem; }
     .kyc-detail-card {
@@ -312,7 +342,28 @@
         "Documento legível e completo",
         "Rosto da selfie confere com a foto do documento",
         "Documento dentro da validade",
+        "CPF do documento confere com o cadastrado",
     };
+
+    private string? _cpf;
+    private bool _cpfLoaded;
+
+    private static string FormatCpf(string cpf)
+    {
+        var d = new string(cpf.Where(char.IsDigit).ToArray());
+        return d.Length == 11 ? $"{d[..3]}.{d[3..6]}.{d[6..9]}-{d[9..]}" : cpf;
+    }
+
+    // Falha aqui não impede a análise: o painel só mostra "não informado" e o admin confere pelo app.
+    private async Task LoadCpfAsync(string? usuarioId)
+    {
+        _cpf = null;
+        _cpfLoaded = false;
+        if (string.IsNullOrEmpty(usuarioId)) { _cpfLoaded = true; return; }
+        try { _cpf = (await UserService.GetAsync(usuarioId)).Cpf; }
+        catch { _cpf = null; }
+        finally { _cpfLoaded = true; }
+    }
 
     private KycDetail? _kyc;
     private bool _loading = true, _busy;
@@ -352,6 +403,12 @@
         try { _kyc = await KycService.GetByIdAsync(KycId); }
         catch (Exception ex) { _error = ex.Message; _kyc = null; }
         finally { _loading = false; }
+
+        if (_kyc is not null)
+        {
+            StateHasChanged();   // mostra as imagens já; o CPF chega logo depois
+            await LoadCpfAsync(_kyc.UsuarioId);
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

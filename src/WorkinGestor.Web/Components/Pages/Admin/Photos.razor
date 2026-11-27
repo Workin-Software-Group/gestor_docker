@@ -1,0 +1,393 @@
+@page "/admin/fotos"
+@inject PageStateCache PageState
+@inject IPhotoReviewService PhotoService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Fotos · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <AdminBreadcrumb Current="Fotos" />
+        <PageHeader Title="Fotos"
+                    Subtitle="Fotos de perfil e capas de prestador trocadas pelos usuários. A foto já está no ar: aprove para tirar da fila ou remova se não seguir as regras." />
+
+        <div class="list-panel">
+            <div class="list-toolbar">
+                <MudToggleGroup T="string" Value="@(_filter.Status ?? "todos")" ValueChanged="@OnStatusChangedAsync"
+                                Size="Size.Small" Color="Color.Primary" Outlined="true" CheckMark="false" Class="list-toggle">
+                    <MudToggleItem Value="@PhotoReviewStatuses.Pendente" Text="Para revisar" />
+                    <MudToggleItem Value="@PhotoReviewStatuses.Aprovada" Text="Aprovadas" />
+                    <MudToggleItem Value="@PhotoReviewStatuses.Recusada" Text="Removidas" />
+                    <MudToggleItem Value="@("todos")" Text="Todas" />
+                </MudToggleGroup>
+
+                <MudToggleGroup T="string" Value="@(_filter.Tipo ?? "todos")" ValueChanged="@OnTipoChangedAsync"
+                                Size="Size.Small" Color="Color.Primary" Outlined="true" CheckMark="false" Class="list-toggle">
+                    <MudToggleItem Value="@("todos")" Text="Perfil e capa" />
+                    <MudToggleItem Value="@PhotoReviewTypes.Perfil" Text="Perfil" />
+                    <MudToggleItem Value="@PhotoReviewTypes.Capa" Text="Capa" />
+                </MudToggleGroup>
+
+                <MudSpacer />
+                <MudTooltip Text="Recarregar">
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
+                                   Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                                   OnClick="@(() => LoadAsync(reset: false))" aria-label="Recarregar" />
+                </MudTooltip>
+            </div>
+
+            @if (_unavailable)
+            {
+                <EmptyState Icon="@Icons.Material.Filled.CloudOff"
+                            Text="A API em produção ainda não tem a moderação de fotos. A tela passa a funcionar quando o PR do api_backend for publicado." />
+            }
+            else if (_error is not null)
+            {
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar fotos: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               OnClick="@(() => LoadAsync(reset: false))">
+                        Tentar novamente
+                    </MudButton>
+                </div>
+            }
+            else if (_loading && !_loadedOnce)
+            {
+                <div class="ph-grid">
+                    @for (var i = 0; i < 8; i++)
+                    {
+                        <div class="ph-card">
+                            <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="190px" />
+                            <div class="ph-body">
+                                <MudSkeleton Width="70%" />
+                                <MudSkeleton Width="40%" />
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+            else if (_items.Count == 0)
+            {
+                @if (_filter.Status == PhotoReviewStatuses.Pendente)
+                {
+                    <EmptyState Icon="@Icons.Material.Filled.TaskAlt" Text="Nenhuma foto para revisar — fila em dia." />
+                }
+                else
+                {
+                    <EmptyState Icon="@Icons.Material.Filled.HideImage" Text="Nenhuma foto encontrada com esse filtro." />
+                }
+            }
+            else
+            {
+                <div class="ph-grid @(_loading ? "ph-grid-loading" : "")">
+                    @foreach (var item in _items)
+                    {
+                        var st = StatusInfo(item.Status);
+                        var capa = item.Tipo == PhotoReviewTypes.Capa;
+                        <article class="ph-card @(item.Id == _flashId ? "ph-flash" : "")" @key="item.Id">
+                            <div class="ph-media @(capa ? "ph-media-capa" : "ph-media-perfil")">
+                                @if (item.Url is null || _broken.Contains(item.Id))
+                                {
+                                    <div class="ph-broken">
+                                        <MudIcon Icon="@Icons.Material.Filled.BrokenImage" />
+                                        <span>@(item.Status == PhotoReviewStatuses.Recusada ? "Arquivo removido" : "Não foi possível carregar")</span>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <a href="@item.Url" target="_blank" rel="noopener noreferrer" aria-label="Abrir foto em tamanho real">
+                                        <img src="@item.Url" alt="@(capa ? "Capa do prestador" : "Foto de perfil")" loading="lazy"
+                                             @onerror="@(() => _broken.Add(item.Id))" />
+                                    </a>
+                                }
+                                <span class="ph-type">
+                                    <MudIcon Icon="@(capa ? Icons.Material.Filled.Panorama : Icons.Material.Filled.AccountCircle)" Size="Size.Small" />
+                                    @(capa ? "Capa" : "Perfil")
+                                </span>
+                            </div>
+
+                            <div class="ph-body">
+                                <PersonName Id="@item.UsuarioId" Label="ID do usuário" />
+                                <span class="ph-muted">Trocou <RelativeTime Value="@item.CriadoEm" /></span>
+
+                                @if (item.Status != PhotoReviewStatuses.Pendente)
+                                {
+                                    <div class="ph-status">
+                                        <MudChip T="string" Size="Size.Small" Color="@st.Color" Icon="@st.Icon" Class="my-0 ml-0">@st.Label</MudChip>
+                                        @if (item.RevisadoEm is not null)
+                                        {
+                                            <span class="ph-muted"><RelativeTime Value="@item.RevisadoEm" /></span>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(item.Motivo))
+                                    {
+                                        <span class="ph-reason" title="@item.Motivo">“@item.Motivo”</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <div class="ph-actions">
+                                        @if (_busyId == item.Id)
+                                        {
+                                            <MudProgressCircular Indeterminate="true" Size="Size.Small" Color="Color.Primary" />
+                                        }
+                                        else
+                                        {
+                                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+                                                       StartIcon="@Icons.Material.Filled.HideImage" Disabled="@(_busyId is not null)"
+                                                       OnClick="@(() => RejectAsync(item))">
+                                                Remover
+                                            </MudButton>
+                                            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success"
+                                                       StartIcon="@Icons.Material.Filled.Check" Disabled="@(_busyId is not null)"
+                                                       OnClick="@(() => ApproveAsync(item))">
+                                                Aprovar
+                                            </MudButton>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </article>
+                    }
+                </div>
+
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="fotos"
+                               OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
+            }
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+<style>
+    .ph-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 1rem;
+        padding: 1rem;
+        transition: opacity .15s ease;
+    }
+    .ph-grid-loading { opacity: .55; }
+    .ph-card {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        overflow: hidden;
+        border-radius: 12px;
+        border: 1px solid var(--mud-palette-lines-default);
+        background: var(--mud-palette-surface);
+    }
+    .ph-media { position: relative; background: var(--mud-palette-background-gray); }
+    /* Perfil é quadrado (é exibido em círculo no app); capa é larga. */
+    .ph-media-perfil { aspect-ratio: 1 / 1; }
+    .ph-media-capa { aspect-ratio: 16 / 9; }
+    .ph-media a, .ph-media img { display: block; width: 100%; height: 100%; }
+    .ph-media img { object-fit: cover; }
+    .ph-broken {
+        height: 100%;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.3rem;
+        color: var(--mud-palette-text-secondary);
+        font-size: 0.78rem;
+    }
+    .ph-type {
+        position: absolute;
+        left: 0.5rem; top: 0.5rem;
+        display: inline-flex; align-items: center; gap: 0.25rem;
+        padding: 0.15rem 0.5rem;
+        border-radius: 999px;
+        font-size: 0.72rem; font-weight: 600;
+        color: #fff;
+        background: rgba(0, 0, 0, 0.55);
+    }
+    .ph-body { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.75rem 0.85rem 0.85rem; min-width: 0; }
+    .ph-muted { font-size: 0.78rem; color: var(--mud-palette-text-secondary); }
+    .ph-status { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+    .ph-reason {
+        font-size: 0.78rem;
+        color: var(--mud-palette-text-secondary);
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .ph-actions { display: flex; justify-content: flex-end; gap: 0.4rem; margin-top: 0.3rem; }
+
+    @@keyframes ph-flash {
+        from { box-shadow: 0 0 0 3px rgba(var(--mud-palette-primary-rgb), 0.45); }
+        to   { box-shadow: 0 0 0 0 transparent; }
+    }
+    .ph-flash { animation: ph-flash 1.6s ease-out; }
+    @@media (prefers-reduced-motion: reduce) { .ph-flash { animation: none; } }
+</style>
+
+@code {
+    private sealed record StatusDef(string Label, Color Color, string Icon);
+
+    private static StatusDef StatusInfo(string status) => status switch
+    {
+        PhotoReviewStatuses.Pendente => new("Para revisar", Color.Warning, Icons.Material.Filled.HourglassTop),
+        PhotoReviewStatuses.Aprovada => new("Aprovada", Color.Success, Icons.Material.Filled.CheckCircle),
+        PhotoReviewStatuses.Recusada => new("Removida", Color.Error, Icons.Material.Filled.HideImage),
+        PhotoReviewStatuses.Substituida => new("Trocada pelo usuário", Color.Default, Icons.Material.Filled.SwapHoriz),
+        _ => new(status, Color.Default, Icons.Material.Filled.HelpOutline),
+    };
+
+    private PhotoReviewFilter _filter = new();
+    private List<PhotoReviewItem> _items = new();
+    private bool _loading, _hasMore, _loadedOnce, _unavailable;
+    private string? _error;
+    private int _loadVersion;
+    private Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+    private string? _busyId;
+    private string? _flashId;
+    private readonly HashSet<string> _broken = new();
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: !RestoreState());
+
+    private async Task LoadAsync(bool reset)
+    {
+        var version = ++_loadVersion;
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await PhotoService.ListAsync(_filter);
+            if (version != _loadVersion) return;
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+            _loadedOnce = true;
+            _unavailable = false;
+            SaveState();
+        }
+        catch (ApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            // Rota ainda não publicada: explica em vez de mostrar "Not Found".
+            if (version != _loadVersion) return;
+            _unavailable = true;
+            _items = new();
+        }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
+    }
+
+    private Task OnStatusChangedAsync(string key)
+    {
+        _filter.Status = key == "todos" ? null : key;
+        return LoadAsync(reset: true);
+    }
+
+    private Task OnTipoChangedAsync(string key)
+    {
+        _filter.Tipo = key == "todos" ? null : key;
+        return LoadAsync(reset: true);
+    }
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task ApproveAsync(PhotoReviewItem item)
+    {
+        _busyId = item.Id;
+        try
+        {
+            var updated = await PhotoService.ApproveAsync(item.Id);
+            Replace(item, updated);
+            Snackbar.Add("Foto aprovada.", Severity.Success);
+        }
+        catch (ApiException ex) { await HandleConflictAsync(ex); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+        finally { _busyId = null; }
+    }
+
+    private async Task RejectAsync(PhotoReviewItem item)
+    {
+        var parameters = new DialogParameters<RejectPhotoDialog> { { x => x.Url, item.Url } };
+        var dialog = await DialogService.ShowAsync<RejectPhotoDialog>(
+            item.Tipo == PhotoReviewTypes.Capa ? "Remover capa" : "Remover foto de perfil",
+            parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not string motivo) return;
+
+        _busyId = item.Id;
+        try
+        {
+            var updated = await PhotoService.RejectAsync(item.Id, motivo);
+            Replace(item, updated);
+            Snackbar.Add(updated.FotoRemovida == false
+                    ? "Revisão registrada. A foto já não estava mais no perfil."
+                    : "Foto removida e usuário avisado.",
+                Severity.Info);
+        }
+        catch (ApiException ex) { await HandleConflictAsync(ex); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+        finally { _busyId = null; }
+    }
+
+    // Na fila "Para revisar", a foto decidida sai da lista; nas outras, a linha só é atualizada.
+    private void Replace(PhotoReviewItem item, PhotoReviewItem updated)
+    {
+        var index = _items.FindIndex(p => p.Id == item.Id);
+        if (index < 0) return;
+        if (_filter.Status == PhotoReviewStatuses.Pendente) _items.RemoveAt(index);
+        else { _items[index] = updated; _flashId = updated.Id; }
+        SaveState();
+    }
+
+    // 409: o usuário trocou a foto (ou outro admin decidiu) depois que a lista foi carregada.
+    private async Task HandleConflictAsync(ApiException ex)
+    {
+        if (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            Snackbar.Add("Essa foto já foi revisada ou trocada pelo usuário. Lista atualizada.", Severity.Warning);
+            await LoadAsync(reset: false);
+        }
+        else
+        {
+            Snackbar.Add($"Erro: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private bool RestoreState()
+    {
+        if (!PageState.TryGet<ListSnapshot<PhotoReviewItem, PhotoReviewFilter>>("photos", out var s)) return false;
+        _filter = s.Filter;
+        _items = s.Items;
+        _hasMore = s.HasMore;
+        _nextCursor = s.NextCursor;
+        _pageIndex = s.PageIndex;
+        _history = s.History;
+        _loadedOnce = true;
+        return true;
+    }
+
+    private void SaveState() =>
+        PageState.Set("photos", new ListSnapshot<PhotoReviewItem, PhotoReviewFilter>(_filter, _items, _hasMore, _nextCursor, _pageIndex, _history));
+}

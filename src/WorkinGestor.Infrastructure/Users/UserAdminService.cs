@@ -38,6 +38,9 @@ internal sealed class UserAdminService : IUserAdminService
         return _api.GetPagedAsync<UsuarioListItem>(path, ct);
     }
 
+    public Task<UsuarioListItem> GetAsync(string userId, CancellationToken ct = default)
+        => _api.GetAsync<UsuarioListItem>($"admin/users/{Uri.EscapeDataString(userId)}", ct);
+
     public Task ActivateAsync(string userId, bool isAtivo, string? motivo = null, CancellationToken ct = default)
     {
         // Desativar também derruba as sessões do usuário na API; o motivo vai para a auditoria.

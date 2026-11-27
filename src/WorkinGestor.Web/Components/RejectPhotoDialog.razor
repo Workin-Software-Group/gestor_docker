@@ -1,0 +1,87 @@
+@namespace WorkinGestor.Web.Components
+
+<MudDialog>
+    <DialogContent>
+        <div class="rp-intro mb-4">
+            @if (!string.IsNullOrEmpty(Url))
+            {
+                <img class="rp-thumb" src="@Url" alt="Foto que será removida" />
+            }
+            <MudText Typo="Typo.body2">
+                A foto sai do perfil na hora e o usuário recebe uma notificação com o motivo abaixo.
+            </MudText>
+        </div>
+        <span class="rp-label">Motivos comuns</span>
+        <div class="rp-reasons">
+            @foreach (var r in CommonReasons)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Error"
+                         Variant="@(_motivo == r ? Variant.Filled : Variant.Outlined)"
+                         OnClick="@(() => _motivo = r)">
+                    @r
+                </MudChip>
+            }
+        </div>
+        <MudTextField @bind-Value="_motivo"
+                      Label="Motivo (visível para o usuário)"
+                      Variant="Variant.Outlined"
+                      Lines="3"
+                      MaxLength="1000"
+                      Counter="1000"
+                      Immediate="true"
+                      Required="true"
+                      Error="@(_attempted && !Valid)"
+                      ErrorText="Escreva pelo menos 3 caracteres." />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="Confirm">
+            Remover foto
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .rp-intro { display: flex; align-items: center; gap: 0.85rem; }
+    .rp-thumb { width: 64px; height: 64px; flex-shrink: 0; object-fit: cover; border-radius: 10px; }
+    .rp-label {
+        display: block;
+        margin-bottom: 0.35rem;
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+    }
+    .rp-reasons { display: flex; flex-wrap: wrap; gap: 0.2rem; margin-bottom: 0.9rem; }
+</style>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>Miniatura da foto, para o admin confirmar o que está removendo.</summary>
+    [Parameter] public string? Url { get; set; }
+
+    // A API monta a notificação como "Motivo: {motivo}. Envie outra foto que siga as regras da plataforma."
+    private static readonly string[] CommonReasons =
+    {
+        "Conteúdo impróprio ou ofensivo",
+        "Foto não mostra o rosto da pessoa",
+        "Imagem de outra pessoa ou de terceiros",
+        "Contém contato, telefone ou propaganda",
+        "Imagem de baixa qualidade ou ilegível",
+    };
+
+    private string _motivo = string.Empty;
+    private bool _attempted;
+    private bool Valid => _motivo.Trim().Length >= 3;
+
+    private void Confirm()
+    {
+        _attempted = true;
+        if (!Valid) return;
+        MudDialog.Close(DialogResult.Ok<string>(_motivo.Trim()));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

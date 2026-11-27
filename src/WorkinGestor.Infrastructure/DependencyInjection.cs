@@ -9,6 +9,7 @@ using WorkinGestor.Application.Categories;
 using WorkinGestor.Application.Disputes;
 using WorkinGestor.Application.Kyc;
 using WorkinGestor.Application.Metrics;
+using WorkinGestor.Application.Moderation;
 using WorkinGestor.Application.Notifications;
 using WorkinGestor.Application.Orders;
 using WorkinGestor.Application.Payments;
@@ -28,6 +29,7 @@ using WorkinGestor.Infrastructure.Categories;
 using WorkinGestor.Infrastructure.Disputes;
 using WorkinGestor.Infrastructure.Kyc;
 using WorkinGestor.Infrastructure.Metrics;
+using WorkinGestor.Infrastructure.Moderation;
 using WorkinGestor.Infrastructure.Notifications;
 using WorkinGestor.Infrastructure.Orders;
 using WorkinGestor.Infrastructure.Payments;
@@ -96,6 +98,7 @@ public static class DependencyInjection
         services.AddScoped<IWalletAdminService, WalletAdminService>();
         services.AddScoped<IPortfolioAdminService, PortfolioAdminService>();
         services.AddScoped<IPaymentAdminService, PaymentAdminService>();
+        services.AddScoped<IPhotoReviewService, PhotoReviewService>();
 
         // AuthenticationStateProvider customizado
         services.AddScoped(sp => new WorkinAuthStateProvider(

@@ -13,9 +13,9 @@
             @foreach (var r in CommonReasons)
             {
                 <MudChip T="string" Size="Size.Small" Color="Color.Error"
-                         Variant="@(_motivo == r ? Variant.Filled : Variant.Outlined)"
-                         OnClick="@(() => _motivo = r)">
-                    @r
+                         Variant="@(_motivo == r.Texto ? Variant.Filled : Variant.Outlined)"
+                         OnClick="@(() => _motivo = r.Texto)">
+                    @r.Rotulo
                 </MudChip>
             }
         </div>
@@ -64,15 +64,27 @@
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
 
-    // Clicar preenche o campo; o texto continua editável pra complementar.
-    private static readonly string[] CommonReasons =
+    // Clicar preenche o campo; o texto continua editável pra complementar. O rótulo é o que aparece
+    // no chip; o texto é o que vai para o usuário.
+    private sealed record Motivo(string Rotulo, string Texto)
     {
-        "Documento ilegível ou desfocado",
-        "Selfie não corresponde ao documento",
-        "Documento vencido",
-        "Foto do documento cortada ou incompleta",
-        "Tipo de documento não aceito",
-        "Selfie sem o rosto visível",
+        public Motivo(string texto) : this(texto, texto) { }
+    }
+
+    private static readonly Motivo[] CommonReasons =
+    {
+        new("Documento ilegível ou desfocado"),
+        new("Selfie não corresponde ao documento"),
+        new("Documento vencido"),
+        new("Foto do documento cortada ou incompleta"),
+        new("Tipo de documento não aceito"),
+        new("Selfie sem o rosto visível"),
+        // Card #132: o CPF não pode ser trocado depois do cadastro. A API acrescenta
+        // "Envie os documentos novamente." ao fim da notificação, por isso o texto termina no
+        // novo cadastro: a frase da API vira o passo seguinte.
+        new("CPF diferente do documento",
+            "O CPF do seu cadastro não confere com o do documento enviado. Como o CPF não pode ser alterado, " +
+            "exclua sua conta pelo app e faça um novo cadastro com o CPF correto"),
     };
 
     private string _motivo = string.Empty;

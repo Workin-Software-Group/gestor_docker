@@ -17,6 +17,10 @@ public sealed class UsuarioListItem
     [JsonPropertyName("email")]
     public string Email { get; set; } = string.Empty;
 
+    /// <summary>Só dígitos (11). Usado no KYC para conferir com o documento enviado.</summary>
+    [JsonPropertyName("cpf")]
+    public string? Cpf { get; set; }
+
     [JsonPropertyName("tipo_usuario")]
     public string TipoUsuario { get; set; } = string.Empty;
 
