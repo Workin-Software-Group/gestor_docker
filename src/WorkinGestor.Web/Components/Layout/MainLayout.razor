@@ -117,11 +117,12 @@
             _initialized = true;
             var savedTheme = await JS.InvokeAsync<string>("workinTheme.get");
             _isDarkMode = savedTheme == "dark";
-            await Unread.RefreshAsync();
+            // Sem sessão (primeiro acesso), não chama a API: a tela vai para o login.
+            var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+            if (auth.User.Identity?.IsAuthenticated == true) await Unread.RefreshAsync();
             StateHasChanged();
 
             // Pré-carrega a primeira página de cada tela em segundo plano (sem bloquear a tela atual).
-            var auth = await AuthStateProvider.GetAuthenticationStateAsync();
             if (auth.User.IsInRole("Admin")) _ = Prefetcher.StartAsync();
         }
     }

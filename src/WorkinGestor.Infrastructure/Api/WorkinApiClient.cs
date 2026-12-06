@@ -267,9 +267,12 @@ public sealed class WorkinApiClient
         // Só derruba a sessão se o 401/403 veio da API principal — uma API secundária (ex.: KYC
         // em KycBaseUrl) recusar o token não significa que o login do Gestor caiu. Rotas de
         // autenticação também não: 401 no login é só "senha errada".
+        // Request sem token (ninguém logado ainda) também não: não há sessão para expirar, e
+        // derrubar aqui mostrava "Sessão expirada" para quem só abriu o Gestor pela primeira vez.
         var uri = response.RequestMessage?.RequestUri;
         var isAuthRoute = uri is { IsAbsoluteUri: false } && IsAuthPath(uri.OriginalString);
-        if (IsApiPrincipal(uri) && !isAuthRoute &&
+        var hadToken = response.RequestMessage?.Headers.Authorization is not null;
+        if (hadToken && IsApiPrincipal(uri) && !isAuthRoute &&
             response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
         {
             _session.RaiseUnauthorized();
