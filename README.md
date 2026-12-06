@@ -46,6 +46,7 @@ O acesso é **restrito a administradores** (`is_admin = TRUE` e conta ativa). Cl
 | **Dashboard** | `/` | KPIs da plataforma: usuários ativos, ordens de serviço no mês, volume financeiro no mês, taxa de conclusão, disputas abertas, KYC, saques e denúncias pendentes, além de uma lista de pendências (inclui reembolsos que precisam de ação manual) |
 | **Usuários** | `/admin/users` | Listar e filtrar usuários; buscar por nome, e-mail, CPF ou telefone; ativar/desativar contas com motivo (desativar derruba as sessões); exportar CSV |
 | **Verificações (KYC)** | `/admin/kyc` | Fila de verificações de identidade pendentes; ver documento e selfie; aprovar ou recusar com motivo |
+| **Certificados** | `/admin/certificados` | Fila dos certificados de serviço enviados pelos prestadores por categoria; ver o arquivo (imagem ou PDF), aprovar (dá o selo da categoria) ou recusar com motivo; filtrar por status e por prestador |
 | **Disputas** | `/admin/disputes` | Mediar conflitos entre cliente e prestador, definindo o percentual de cada parte e para onde vai o reembolso do cliente (meio de pagamento ou carteira Workin). A API movimenta o dinheiro na hora |
 | **Saques** | `/admin/withdrawals` | Fluxo em etapas: **aprovar** (com justificativa) → **concluir** depois da transferência (com o código) ou **recusar** a qualquer momento (o valor volta para a carteira) |
 | **Solicitações** | `/admin/requests` | Acompanhar e cancelar solicitações de serviço |
@@ -356,6 +357,7 @@ Para mais detalhes sobre as decisões de projeto, veja [`ARQUITETURA.md`](ARQUIT
 | Dashboard | `GET admin/metrics` |
 | Usuários | `GET admin/users?q=` · `PATCH admin/users/{id}/activate` |
 | KYC | `GET admin/kyc?status=PENDENTE` · `GET kyc/{id}` · `PATCH kyc/{id}/approve` · `PATCH kyc/{id}/reject` |
+| Certificados | `GET admin/certificados?status=&prestador_id=` · `GET admin/certificados/{id}` · `PATCH admin/certificados/{id}/approve` · `/reject` |
 | Disputas | `GET admin/disputes` · `PATCH disputes/{id}/resolve` |
 | Saques | `GET admin/withdrawals` · `PATCH admin/withdrawals/{id}/approve` · `/complete` · `/reject` |
 | Solicitações | `GET admin/requests` · `PATCH admin/requests/{id}/cancel` |

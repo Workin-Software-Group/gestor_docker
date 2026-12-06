@@ -1,0 +1,82 @@
+@namespace WorkinGestor.Web.Components
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-4">
+            O prestador recebe a notificação
+            <em>“Seu certificado de @(string.IsNullOrWhiteSpace(Categoria) ? "serviço" : Categoria) foi recusado. Motivo: …”</em>
+            e pode enviar outro arquivo pelo app.
+        </MudText>
+        <span class="rc-label">Motivos comuns</span>
+        <div class="rc-reasons">
+            @foreach (var r in CommonReasons)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Error"
+                         Variant="@(_motivo == r ? Variant.Filled : Variant.Outlined)"
+                         OnClick="@(() => _motivo = r)">
+                    @r
+                </MudChip>
+            }
+        </div>
+        <MudTextField @bind-Value="_motivo"
+                      Label="Motivo (visível para o prestador)"
+                      Variant="Variant.Outlined"
+                      Lines="3"
+                      MaxLength="1000"
+                      Counter="1000"
+                      Immediate="true"
+                      Required="true"
+                      Error="@(_attempted && !Valid)"
+                      ErrorText="Escreva pelo menos 3 caracteres." />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="Confirm">
+            Recusar certificado
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .rc-label {
+        display: block;
+        margin-bottom: 0.35rem;
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+    }
+    .rc-reasons { display: flex; flex-wrap: wrap; gap: 0.2rem; margin-bottom: 0.9rem; }
+</style>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>Nome da categoria, para mostrar como a notificação vai chegar.</summary>
+    [Parameter] public string? Categoria { get; set; }
+
+    // A API monta "Motivo: {motivo}." — por isso os motivos não terminam com ponto.
+    private static readonly string[] CommonReasons =
+    {
+        "Arquivo ilegível ou cortado",
+        "Certificado em nome de outra pessoa",
+        "Certificado não é da categoria escolhida",
+        "Documento não é um certificado ou diploma",
+        "Faltam instituição, carga horária ou data de emissão",
+        "Certificado vencido",
+    };
+
+    private string _motivo = string.Empty;
+    private bool _attempted;
+    private bool Valid => _motivo.Trim().Length >= 3;
+
+    private void Confirm()
+    {
+        _attempted = true;
+        if (!Valid) return;
+        MudDialog.Close(DialogResult.Ok<string>(_motivo.Trim()));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

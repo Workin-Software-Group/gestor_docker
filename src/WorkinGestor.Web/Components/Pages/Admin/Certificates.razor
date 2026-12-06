@@ -1,0 +1,682 @@
+@page "/admin/certificados"
+@inject PageStateCache PageState
+@inject ICertificateAdminService CertificateService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Certificados · Workin Gestor</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <AdminBreadcrumb Current="Certificados" />
+        <PageHeader Title="Certificados de serviço"
+                    Subtitle="Certificados que os prestadores enviaram para uma categoria do perfil. Aprovado, o certificado vira o selo da categoria no perfil e nos serviços do prestador." />
+
+        <div class="list-panel">
+            <div class="list-toolbar">
+                <MudToggleGroup T="string" Value="@(_filter.Status ?? "todos")" ValueChanged="@OnStatusChangedAsync"
+                                Size="Size.Small" Color="Color.Primary" Outlined="true" CheckMark="false" Class="list-toggle">
+                    @foreach (var s in Statuses)
+                    {
+                        <MudToggleItem Value="@s.Key" Text="@s.Plural" />
+                    }
+                    <MudToggleItem Value="@("todos")" Text="Todos" />
+                </MudToggleGroup>
+
+                @if (_filter.PrestadorId is not null)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
+                             OnClose="@ClearPrestadorFilterAsync" Icon="@Icons.Material.Filled.Person" Class="my-0">
+                        Prestador: <PersonName Id="@(_filter.PrestadorUsuarioId ?? _filter.PrestadorId)" Label="ID do prestador" />
+                    </MudChip>
+                }
+
+                <MudSpacer />
+                <MudTooltip Text="Recarregar">
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small"
+                                   Class="@(_loading ? "wg-spin" : null)" Disabled="@_loading"
+                                   OnClick="@(() => LoadAsync(reset: false))" aria-label="Recarregar" />
+                </MudTooltip>
+            </div>
+
+            @if (_error is not null)
+            {
+                <div class="list-error">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Color="Color.Error" />
+                    <span>Erro ao carregar certificados: @_error</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               OnClick="@(() => LoadAsync(reset: false))">
+                        Tentar novamente
+                    </MudButton>
+                </div>
+            }
+            else if (_loading && !_loadedOnce)
+            {
+                <div class="list-skeleton">
+                    @for (var i = 0; i < 6; i++)
+                    {
+                        <div class="list-skeleton-row">
+                            <MudSkeleton Width="160px" />
+                            <MudSkeleton Width="120px" Height="26px" />
+                            <MudSkeleton Width="100px" Height="26px" />
+                            <MudSkeleton Width="90px" />
+                            <MudSkeleton Width="100px" Height="32px" Style="margin-left:auto;" />
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Breakpoint="Breakpoint.Sm"
+                          Loading="@_loading" LoadingProgressColor="Color.Primary" Context="row"
+                          OnRowClick="@((TableRowClickEventArgs<CertificateItem> e) => OpenDetailsAsync(e.Item!))"
+                          Class="list-table" RowClassFunc="@((c, _) => "list-row ct-row" + (c.Id == _flashId ? " ct-row-flash" : ""))">
+                    <HeaderContent>
+                        <MudTh>Prestador</MudTh>
+                        <MudTh>Categoria</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh>Enviado</MudTh>
+                        <MudTh Style="text-align:right;"><span class="sr-only">Ações</span></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Prestador">
+                            <span @onclick:stopPropagation="true">
+                                <PersonName Id="@(row.UsuarioId ?? row.PrestadorId)" Label="ID do prestador" />
+                            </span>
+                        </MudTd>
+                        <MudTd DataLabel="Categoria">
+                            <span class="ct-category">
+                                <MudIcon Icon="@Icons.Material.Filled.WorkspacePremium" Style="font-size: 16px;" />
+                                @CategoryName(row)
+                            </span>
+                        </MudTd>
+                        <MudTd DataLabel="Status">
+                            @{ var info = StatusInfo(row.Status); }
+                            <MudChip T="string" Size="Size.Small" Color="@info.Color" Icon="@info.Icon" Class="my-0 ml-0">@info.Label</MudChip>
+                            @if (row.Status == CertificateStatuses.Recusado && !string.IsNullOrWhiteSpace(row.MotivoRecusa))
+                            {
+                                <div class="ct-muted ct-reason" title="@row.MotivoRecusa">“@row.MotivoRecusa”</div>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Enviado">
+                            @if (IsLate(row))
+                            {
+                                <span class="ct-late" title="Aguardando há mais de 3 dias">
+                                    <MudIcon Icon="@Icons.Material.Filled.Schedule" Style="font-size: 15px; vertical-align: -3px;" />
+                                    <RelativeTime Value="@row.CriadoEm" />
+                                </span>
+                            }
+                            else
+                            {
+                                <RelativeTime Value="@row.CriadoEm" />
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Ações" Style="text-align:right; white-space:nowrap;">
+                            @* O MudButton não deixa o clique chegar na linha (ClickPropagation = false):
+                               o botão precisa abrir o painel por conta própria. *@
+                            @if (row.Status == CertificateStatuses.Pendente)
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary"
+                                           StartIcon="@Icons.Material.Filled.ImageSearch" Disabled="@(_busyId is not null)"
+                                           OnClick="@(() => OpenDetailsAsync(row))">
+                                    Revisar
+                                </MudButton>
+                            }
+                            else
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                           StartIcon="@Icons.Material.Filled.Visibility"
+                                           OnClick="@(() => OpenDetailsAsync(row))">
+                                    Ver
+                                </MudButton>
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        @if (_filter.Status == CertificateStatuses.Pendente && _filter.PrestadorId is null)
+                        {
+                            <EmptyState Icon="@Icons.Material.Filled.TaskAlt" Text="Nenhum certificado para revisar — fila em dia." />
+                        }
+                        else
+                        {
+                            <EmptyState Icon="@Icons.Material.Filled.WorkspacePremium" Text="Nenhum certificado encontrado com esse filtro." />
+                        }
+                    </NoRecordsContent>
+                </MudTable>
+
+                <PaginationBar PageIndex="@_pageIndex" PageSize="@_filter.Limit" PageSizeChanged="@OnPageSizeChangedAsync"
+                               Count="@_items.Count" HasMore="@_hasMore" Loading="@_loading" ItemLabel="certificados"
+                               OnPrevious="@PreviousAsync" OnNext="@NextAsync" />
+            }
+        </div>
+
+        @* ---------- painel lateral de revisão ---------- *@
+        <MudDrawer @bind-Open="_detailsOpen" Anchor="Anchor.End" Variant="DrawerVariant.Temporary"
+                   Width="560px" Elevation="8" Overlay="true" Class="ct-drawer">
+            @if (_selected is not null)
+            {
+                var st = StatusInfo(_selected.Status);
+                var pendente = _selected.Status == CertificateStatuses.Pendente;
+                <div class="ct-drawer-head">
+                    <div>
+                        <span class="ct-eyebrow">Certificado de serviço</span>
+                        <div class="ct-drawer-title">@CategoryName(_selected)</div>
+                    </div>
+                    <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
+                                   OnClick="@(() => _detailsOpen = false)" aria-label="Fechar detalhes" />
+                </div>
+
+                <div class="ct-drawer-body">
+                    <div class="ct-status">
+                        <MudChip T="string" Size="Size.Small" Color="@st.Color" Icon="@st.Icon" Class="my-0 ml-0">@st.Label</MudChip>
+                        <span>@st.Description</span>
+                        @if (_selected.Status == CertificateStatuses.Recusado && !string.IsNullOrWhiteSpace(_selected.MotivoRecusa))
+                        {
+                            <div class="ct-callout ct-callout-error">
+                                <MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" />
+                                <span><strong>Motivo enviado ao prestador:</strong> @_selected.MotivoRecusa</span>
+                            </div>
+                        }
+                    </div>
+
+                    <section>
+                        <span class="ct-section-title">Prestador</span>
+                        <div class="ct-provider">
+                            <PersonName Id="@(_selected.UsuarioId ?? _selected.PrestadorId)" MaxIdLength="18" Label="ID do prestador" />
+                            @if (_selected.PrestadorId is not null && _filter.PrestadorId != _selected.PrestadorId)
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Class="px-0"
+                                           StartIcon="@Icons.Material.Filled.FilterList"
+                                           OnClick="@(() => FilterByPrestadorAsync(_selected))">
+                                    Ver todos os certificados dele
+                                </MudButton>
+                            }
+                        </div>
+                    </section>
+
+                    <section>
+                        <div class="ct-doc-head">
+                            <span class="ct-section-title">Arquivo enviado</span>
+                            @if (!string.IsNullOrEmpty(_selected.ArquivoUrl) && !_detailLoading)
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Href="@_selected.ArquivoUrl" Target="_blank"
+                                           Rel="noopener noreferrer" EndIcon="@Icons.Material.Filled.OpenInNew">
+                                    Abrir em nova aba
+                                </MudButton>
+                            }
+                        </div>
+                        <div class="ct-doc">
+                            @if (_detailLoading)
+                            {
+                                <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="360px" />
+                            }
+                            else if (_detailError is not null)
+                            {
+                                <div class="ct-doc-empty">
+                                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" />
+                                    <span>Não foi possível carregar o arquivo: @_detailError</span>
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                               StartIcon="@Icons.Material.Filled.Refresh" OnClick="@ReloadDetailAsync">
+                                        Tentar novamente
+                                    </MudButton>
+                                </div>
+                            }
+                            else if (string.IsNullOrEmpty(_selected.ArquivoUrl))
+                            {
+                                <div class="ct-doc-empty">
+                                    <MudIcon Icon="@Icons.Material.Filled.InsertDriveFile" />
+                                    <span>O arquivo deste certificado não está mais disponível.</span>
+                                </div>
+                            }
+                            else if (_docBroken)
+                            {
+                                <div class="ct-doc-empty">
+                                    <MudIcon Icon="@Icons.Material.Filled.BrokenImage" />
+                                    <span>Não foi possível exibir o arquivo (o link vale 5 minutos e pode ter expirado).</span>
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                               StartIcon="@Icons.Material.Filled.Refresh" OnClick="@ReloadDetailAsync">
+                                        Gerar novo link
+                                    </MudButton>
+                                </div>
+                            }
+                            else if (IsPdf(_selected.ArquivoUrl))
+                            {
+                                <iframe src="@_selected.ArquivoUrl" title="Certificado enviado (PDF)"></iframe>
+                            }
+                            else
+                            {
+                                <a href="@_selected.ArquivoUrl" target="_blank" rel="noopener noreferrer" aria-label="Abrir certificado em tamanho real">
+                                    <img src="@_selected.ArquivoUrl" alt="Certificado enviado pelo prestador"
+                                         @onerror="@(() => _docBroken = true)" />
+                                </a>
+                            }
+                        </div>
+                        @if (!_detailLoading && !string.IsNullOrEmpty(_selected.ArquivoUrl) && !_docBroken)
+                        {
+                            <span class="ct-hint">
+                                O link do arquivo vale 5 minutos.
+                                <button type="button" class="ct-link" @onclick="ReloadDetailAsync">Gerar novo link</button>
+                            </span>
+                        }
+                    </section>
+
+                    @if (pendente)
+                    {
+                        <section>
+                            <span class="ct-section-title">Antes de aprovar, confira</span>
+                            <ul class="ct-checklist">
+                                <li>O nome no certificado é o do prestador acima.</li>
+                                <li>O curso ou formação é da categoria <strong>@CategoryName(_selected)</strong>.</li>
+                                <li>Aparecem a instituição que emitiu e a data (e a carga horária, se houver).</li>
+                                <li>O arquivo está legível e não parece editado.</li>
+                            </ul>
+                        </section>
+
+                        <section class="ct-actions">
+                            @if (_busyId == _selected.Id)
+                            {
+                                <div class="ct-busy">
+                                    <MudProgressCircular Indeterminate="true" Size="Size.Small" Color="Color.Primary" />
+                                    <span>Registrando decisão…</span>
+                                </div>
+                            }
+                            else
+                            {
+                                <MudButton Variant="Variant.Outlined" Color="Color.Error"
+                                           StartIcon="@Icons.Material.Filled.Close" Disabled="@(_busyId is not null)"
+                                           OnClick="@(() => RejectAsync(_selected))">
+                                    Recusar
+                                </MudButton>
+                                <MudButton Variant="Variant.Filled" Color="Color.Success"
+                                           StartIcon="@Icons.Material.Filled.Verified" Disabled="@(_busyId is not null || _detailLoading)"
+                                           OnClick="@(() => ApproveAsync(_selected))">
+                                    Aprovar e dar o selo
+                                </MudButton>
+                            }
+                        </section>
+                    }
+
+                    <dl class="ct-fields">
+                        <dt>Enviado em</dt>
+                        <dd>@DateText(_selected.CriadoEm)</dd>
+
+                        @if (_selected.RevisadoEm is not null)
+                        {
+                            <dt>Revisado em</dt>
+                            <dd>@DateText(_selected.RevisadoEm)</dd>
+                        }
+
+                        <dt>ID certificado</dt>
+                        <dd><CopyableText Value="@_selected.Id" MaxLength="0" Label="ID do certificado" /></dd>
+
+                        <dt>ID prestador</dt>
+                        <dd><CopyableText Value="@_selected.PrestadorId" MaxLength="0" Label="ID do prestador" /></dd>
+                    </dl>
+                </div>
+            }
+        </MudDrawer>
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">Acesso restrito a administradores.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+<style>
+    .ct-row { cursor: pointer; }
+    .ct-muted { font-size: 0.75rem; color: var(--mud-palette-text-secondary); }
+    .ct-category { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 600; }
+    .ct-category .mud-icon-root { color: var(--mud-palette-primary); }
+    .ct-reason { margin-top: 0.25rem; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ct-late { color: var(--mud-palette-warning-darken); font-weight: 600; white-space: nowrap; }
+
+    @@keyframes ct-flash {
+        from { background-color: rgba(var(--mud-palette-primary-rgb), 0.16); }
+        to   { background-color: transparent; }
+    }
+    .ct-row-flash > td { animation: ct-flash 1.6s ease-out; }
+    @@media (prefers-reduced-motion: reduce) { .ct-row-flash > td { animation: none; } }
+
+    /* ---------- painel de revisão ---------- */
+    .ct-drawer { max-width: 100vw; }
+    .ct-drawer-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 1.25rem 1.5rem 1rem;
+        border-bottom: 1px solid var(--mud-palette-lines-default);
+    }
+    .ct-eyebrow {
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--mud-palette-primary);
+    }
+    .ct-drawer-title { font-size: 1.35rem; font-weight: 800; overflow-wrap: anywhere; }
+    .ct-drawer-body { padding: 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 1.4rem; }
+    .ct-status { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4rem; }
+    .ct-status > span { font-size: 0.85rem; color: var(--mud-palette-text-secondary); }
+
+    .ct-callout {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.45rem;
+        margin-top: 0.35rem;
+        padding: 0.6rem 0.75rem;
+        border-radius: 8px;
+        font-size: 0.82rem;
+    }
+    .ct-callout-error { background: rgba(var(--mud-palette-error-rgb), 0.08); }
+    .ct-callout-error .mud-icon-root { color: var(--mud-palette-error); margin-top: 1px; }
+
+    .ct-section-title {
+        display: block;
+        margin-bottom: 0.55rem;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+    }
+    .ct-provider { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+
+    .ct-doc-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .ct-doc-head .ct-section-title { margin-bottom: 0; }
+    .ct-doc {
+        margin-top: 0.4rem;
+        overflow: hidden;
+        border-radius: 10px;
+        border: 1px solid var(--mud-palette-lines-default);
+        background: var(--mud-palette-background-gray);
+    }
+    .ct-doc a { display: block; }
+    .ct-doc img { display: block; width: 100%; max-height: 520px; object-fit: contain; }
+    .ct-doc iframe { display: block; width: 100%; height: 520px; border: 0; }
+    .ct-doc-empty {
+        min-height: 200px;
+        padding: 1.5rem;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem;
+        text-align: center;
+        font-size: 0.82rem;
+        color: var(--mud-palette-text-secondary);
+    }
+    .ct-hint { display: block; margin-top: 0.4rem; font-size: 0.75rem; color: var(--mud-palette-text-secondary); }
+    .ct-link {
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        color: var(--mud-palette-primary);
+        cursor: pointer;
+        text-decoration: underline;
+    }
+
+    .ct-checklist { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; }
+
+    .ct-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; }
+    .ct-busy { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--mud-palette-text-secondary); }
+
+    .ct-fields {
+        display: grid;
+        grid-template-columns: 120px 1fr;
+        gap: 0.7rem 1rem;
+        margin: 0;
+        padding-top: 1.25rem;
+        border-top: 1px solid var(--mud-palette-lines-default);
+    }
+    .ct-fields dt {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mud-palette-text-secondary);
+        padding-top: 2px;
+    }
+    .ct-fields dd { margin: 0; font-size: 0.88rem; min-width: 0; word-break: break-all; }
+</style>
+
+@code {
+    private sealed record StatusDef(string Key, string Label, string Plural, string Description, Color Color, string Icon);
+
+    private static readonly StatusDef[] Statuses =
+    {
+        new(CertificateStatuses.Pendente, "Para revisar", "Para revisar", "Aguardando a análise da equipe. O selo só aparece depois da aprovação.", Color.Warning, Icons.Material.Filled.HourglassTop),
+        new(CertificateStatuses.Aprovado, "Aprovado", "Aprovados", "O selo desta categoria aparece no perfil e nos serviços do prestador.", Color.Success, Icons.Material.Filled.Verified),
+        new(CertificateStatuses.Recusado, "Recusado", "Recusados", "O prestador foi avisado e pode enviar outro certificado.", Color.Error, Icons.Material.Filled.GppBad),
+        new(CertificateStatuses.Substituido, "Substituído", "Substituídos", "Já foi aprovado, mas um certificado mais novo da mesma categoria foi aprovado no lugar.", Color.Default, Icons.Material.Filled.SwapHoriz),
+    };
+
+    private static StatusDef StatusInfo(string status) =>
+        Statuses.FirstOrDefault(s => s.Key == status)
+        ?? new(status, status, status, "Status não reconhecido.", Color.Default, Icons.Material.Filled.HelpOutline);
+
+    private static string CategoryName(CertificateItem c) =>
+        string.IsNullOrWhiteSpace(c.Categoria) ? "Categoria sem nome" : c.Categoria;
+
+    // Certificado parado há mais de 3 dias ganha destaque — mesmo critério de KYC, Disputas e Saques.
+    private static bool IsLate(CertificateItem c) =>
+        c.Status == CertificateStatuses.Pendente && c.CriadoEm is not null
+        && (DateTime.Now - RelativeTime.ToLocal(c.CriadoEm.Value)).TotalDays > 3;
+
+    private static bool IsPdf(string url) =>
+        url.Split('?', '#')[0].EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+
+    private static string DateText(DateTime? v) =>
+        v is null ? "—" : RelativeTime.ToLocal(v.Value).ToString("dd/MM/yyyy 'às' HH:mm");
+
+    private CertificateFilter _filter = new();
+    private List<CertificateItem> _items = new();
+    private bool _loading, _hasMore, _loadedOnce;
+    private string? _error;
+    private int _loadVersion;
+    private Stack<string?> _history = new();
+    private string? _nextCursor;
+    private int _pageIndex;
+
+    private CertificateItem? _selected;
+    private bool _detailsOpen;
+    private bool _detailLoading;
+    private string? _detailError;
+    private bool _docBroken;
+    private string? _busyId;
+    private string? _flashId;
+
+    protected override Task OnInitializedAsync() => LoadAsync(reset: !RestoreState());
+
+    private async Task LoadAsync(bool reset)
+    {
+        var version = ++_loadVersion;
+        _loading = true;
+        _error = null;
+        if (reset) { _history.Clear(); _nextCursor = null; _pageIndex = 0; _filter.Cursor = null; }
+        try
+        {
+            var result = await CertificateService.ListAsync(_filter);
+            if (version != _loadVersion) return;
+            _items = result.Items.ToList();
+            _hasMore = result.HasMore;
+            _nextCursor = result.NextCursor;
+            _loadedOnce = true;
+            SaveState();
+        }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _error = ex.Message;
+            _items = new();
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
+    }
+
+    private Task OnStatusChangedAsync(string key)
+    {
+        _filter.Status = key == "todos" ? null : key;
+        return LoadAsync(reset: true);
+    }
+
+    private Task OnPageSizeChangedAsync(int value)
+    {
+        _filter.Limit = value;
+        return LoadAsync(reset: true);
+    }
+
+    private Task FilterByPrestadorAsync(CertificateItem item)
+    {
+        _filter.PrestadorId = item.PrestadorId;
+        _filter.PrestadorUsuarioId = item.UsuarioId;
+        _filter.Status = null;
+        _detailsOpen = false;
+        return LoadAsync(reset: true);
+    }
+
+    private Task ClearPrestadorFilterAsync()
+    {
+        _filter.PrestadorId = null;
+        _filter.PrestadorUsuarioId = null;
+        return LoadAsync(reset: true);
+    }
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _nextCursor is null) return;
+        _history.Push(_filter.Cursor);
+        _filter.Cursor = _nextCursor;
+        _pageIndex++;
+        await LoadAsync(reset: false);
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_history.Count == 0) return;
+        _filter.Cursor = _history.Pop();
+        _pageIndex--;
+        await LoadAsync(reset: false);
+    }
+
+    // A listagem não traz o arquivo: o detalhe gera o link assinado (e registra a visualização na auditoria).
+    private async Task OpenDetailsAsync(CertificateItem item)
+    {
+        _selected = item;
+        _detailsOpen = true;
+        await LoadDetailAsync(item.Id);
+    }
+
+    private Task ReloadDetailAsync() => _selected is null ? Task.CompletedTask : LoadDetailAsync(_selected.Id);
+
+    private async Task LoadDetailAsync(string id)
+    {
+        _detailLoading = true;
+        _detailError = null;
+        _docBroken = false;
+        StateHasChanged();
+        try
+        {
+            var detail = await CertificateService.GetAsync(id);
+            if (_selected?.Id != id) return;
+            _selected = detail;
+            // O status pode ter mudado desde a listagem (outro admin decidiu).
+            var index = _items.FindIndex(c => c.Id == id);
+            if (index >= 0 && _items[index].Status != detail.Status) { _items[index] = detail; SaveState(); }
+        }
+        catch (Exception ex)
+        {
+            if (_selected?.Id == id) _detailError = ex.Message;
+        }
+        finally
+        {
+            if (_selected?.Id == id) _detailLoading = false;
+        }
+    }
+
+    private async Task ApproveAsync(CertificateItem item)
+    {
+        _busyId = item.Id;
+        try
+        {
+            var updated = await CertificateService.ApproveAsync(item.Id);
+            Decided(item, updated);
+            Snackbar.Add($"Certificado de {CategoryName(updated)} aprovado. O prestador ganhou o selo e foi avisado.", Severity.Success);
+        }
+        catch (ApiException ex) { await HandleDecisionErrorAsync(ex); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+        finally { _busyId = null; }
+    }
+
+    private async Task RejectAsync(CertificateItem item)
+    {
+        var parameters = new DialogParameters<RejectCertificateDialog> { { x => x.Categoria, item.Categoria } };
+        var dialog = await DialogService.ShowAsync<RejectCertificateDialog>("Recusar certificado",
+            parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not string motivo) return;
+
+        _busyId = item.Id;
+        try
+        {
+            var updated = await CertificateService.RejectAsync(item.Id, motivo);
+            Decided(item, updated);
+            Snackbar.Add("Certificado recusado. O prestador foi avisado com o motivo.", Severity.Info);
+        }
+        catch (ApiException ex) { await HandleDecisionErrorAsync(ex); }
+        catch (Exception ex) { Snackbar.Add($"Falha: {ex.Message}", Severity.Error); }
+        finally { _busyId = null; }
+    }
+
+    // Na fila "Para revisar", o certificado decidido sai da lista e o painel fecha; nas outras, a linha é atualizada.
+    private void Decided(CertificateItem item, CertificateItem updated)
+    {
+        var index = _items.FindIndex(c => c.Id == item.Id);
+        if (_filter.Status == CertificateStatuses.Pendente)
+        {
+            if (index >= 0) _items.RemoveAt(index);
+            _detailsOpen = false;
+        }
+        else
+        {
+            if (index >= 0) _items[index] = updated;
+            _flashId = updated.Id;
+        }
+        // A resposta da decisão não traz o link do arquivo: mantém o que já está aberto no painel.
+        if (_selected?.Id == updated.Id)
+        {
+            updated.ArquivoUrl = _selected.ArquivoUrl;
+            _selected = updated;
+        }
+        SaveState();
+    }
+
+    // INVALID_STATUS (400): outro admin já decidiu esse certificado depois que a lista foi carregada.
+    private async Task HandleDecisionErrorAsync(ApiException ex)
+    {
+        if (ex.Code == "INVALID_STATUS" || ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            Snackbar.Add("Esse certificado já foi revisado por outra pessoa. Lista atualizada.", Severity.Warning);
+            _detailsOpen = false;
+            await LoadAsync(reset: false);
+        }
+        else
+        {
+            Snackbar.Add($"Erro: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private bool RestoreState()
+    {
+        if (!PageState.TryGet<ListSnapshot<CertificateItem, CertificateFilter>>("certificates", out var s)) return false;
+        _filter = s.Filter;
+        _items = s.Items;
+        _hasMore = s.HasMore;
+        _nextCursor = s.NextCursor;
+        _pageIndex = s.PageIndex;
+        _history = s.History;
+        _loadedOnce = true;
+        return true;
+    }
+
+    private void SaveState() =>
+        PageState.Set("certificates", new ListSnapshot<CertificateItem, CertificateFilter>(_filter, _items, _hasMore, _nextCursor, _pageIndex, _history));
+}

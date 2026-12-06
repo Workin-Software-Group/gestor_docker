@@ -16,23 +16,40 @@ internal sealed class AuthService : IAuthService
     public Task<LoginResponse> LoginAsync(string email, string senha, CancellationToken ct = default)
         => _api.PostAsync<LoginResponse>("auth/login", new { email, senha }, ct);
 
-    public async Task<DashboardMetrics?> ProbeAdminAsync(string accessToken, CancellationToken ct = default)
+    public async Task<AdminProbeResult> ProbeAdminAsync(string accessToken, CancellationToken ct = default)
     {
         // SendRawAsync em vez de GetAsync: um 403 aqui é resposta esperada, não sessão expirada —
         // não pode disparar o OnUnauthorized do WorkinApiClient.
-        using var request = new HttpRequestMessage(HttpMethod.Get, "admin/metrics");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        using var response = await _api.SendRawAsync(request, ct);
-
-        if (response.IsSuccessStatusCode)
+        using (var response = await SendProbeAsync("admin/metrics", accessToken, ct))
         {
-            var envelope = await response.Content.ReadFromJsonAsync<ApiResponse<DashboardMetrics>>(WorkinApiClient.JsonOptions, ct);
-            return envelope?.Data ?? new DashboardMetrics();
+            if (response.IsSuccessStatusCode)
+            {
+                var envelope = await response.Content.ReadFromJsonAsync<ApiResponse<DashboardMetrics>>(WorkinApiClient.JsonOptions, ct);
+                return new AdminProbeResult(true, envelope?.Data ?? new DashboardMetrics());
+            }
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                return new AdminProbeResult(false, null);
+            if ((int)response.StatusCode < 500) throw ProbeError(response.StatusCode);
         }
-        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return null;
-        throw new ApiException(response.StatusCode, "HTTP_ERROR",
-            $"Não foi possível verificar a permissão de administrador (HTTP {(int)response.StatusCode}).");
+
+        // /admin/metrics quebrou na API (5xx): a permissão de admin é checada antes da consulta,
+        // então outra rota de admin responde a mesma pergunta. O Dashboard mostra o erro das métricas.
+        using var fallback = await SendProbeAsync("admin/users?limit=1", accessToken, ct);
+        if (fallback.IsSuccessStatusCode) return new AdminProbeResult(true, null);
+        if (fallback.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            return new AdminProbeResult(false, null);
+        throw ProbeError(fallback.StatusCode);
     }
+
+    private Task<HttpResponseMessage> SendProbeAsync(string path, string accessToken, CancellationToken ct)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return _api.SendRawAsync(request, ct);
+    }
+
+    private static ApiException ProbeError(HttpStatusCode status) =>
+        new(status, "HTTP_ERROR", $"Não foi possível verificar a permissão de administrador (HTTP {(int)status}).");
 
     public Task<LoginResponse> RefreshAsync(string refreshToken, CancellationToken ct = default)
         => _api.PostAsync<LoginResponse>("auth/refresh", new { refresh_token = refreshToken }, ct);

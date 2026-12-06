@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using WorkinGestor.Application.Auth;
 using WorkinGestor.Application.AuditLog;
 using WorkinGestor.Application.Categories;
+using WorkinGestor.Application.Certificates;
 using WorkinGestor.Application.Disputes;
 using WorkinGestor.Application.Kyc;
 using WorkinGestor.Application.Metrics;
@@ -26,6 +27,7 @@ using WorkinGestor.Infrastructure.Api;
 using WorkinGestor.Infrastructure.AuditLog;
 using WorkinGestor.Infrastructure.Auth;
 using WorkinGestor.Infrastructure.Categories;
+using WorkinGestor.Infrastructure.Certificates;
 using WorkinGestor.Infrastructure.Disputes;
 using WorkinGestor.Infrastructure.Kyc;
 using WorkinGestor.Infrastructure.Metrics;
@@ -99,6 +101,7 @@ public static class DependencyInjection
         services.AddScoped<IPortfolioAdminService, PortfolioAdminService>();
         services.AddScoped<IPaymentAdminService, PaymentAdminService>();
         services.AddScoped<IPhotoReviewService, PhotoReviewService>();
+        services.AddScoped<ICertificateAdminService, CertificateAdminService>();
 
         // AuthenticationStateProvider customizado
         services.AddScoped(sp => new WorkinAuthStateProvider(

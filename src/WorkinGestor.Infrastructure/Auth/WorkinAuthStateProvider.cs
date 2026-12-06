@@ -70,8 +70,8 @@ public sealed class WorkinAuthStateProvider : AuthenticationStateProvider
 
         // /auth/login aceita qualquer usuário; o Gestor só deixa entrar quem a API reconhece
         // como admin. O token ainda não foi guardado, então nada da sessão fica pra trás.
-        var metrics = await _authService.ProbeAdminAsync(response.AccessToken, ct);
-        if (metrics is null)
+        var probe = await _authService.ProbeAdminAsync(response.AccessToken, ct);
+        if (!probe.IsAdmin)
         {
             try { await _authService.LogoutAsync(response.RefreshToken, ct); }
             catch (Exception ex) { _logger.LogWarning(ex, "Falha ao chamar /auth/logout"); }
@@ -79,7 +79,8 @@ public sealed class WorkinAuthStateProvider : AuthenticationStateProvider
                 "Esta conta não tem acesso ao painel administrativo.");
         }
         response.Usuario.IsAdmin = true;
-        _metrics.Prime(metrics);
+        if (probe.Metrics is not null) _metrics.Prime(probe.Metrics);
+        else _logger.LogWarning("GET /admin/metrics falhou na API; admin confirmado por /admin/users");
 
         await _tokenStorage.SetAsync(response.AccessToken, response.RefreshToken, response.Usuario);
 
